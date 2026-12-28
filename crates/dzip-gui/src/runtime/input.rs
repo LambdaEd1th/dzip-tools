@@ -25,16 +25,15 @@ impl Workspace {
         #[cfg(target_arch = "wasm32")]
         let selection = super::web_files::pick_selection("", directory, true);
         #[cfg(not(target_arch = "wasm32"))]
-        let selection = {
-            use nsh_core::file_dialog::OpenDialog;
-            pick_paths(
-                if directory {
-                    OpenDialog::folders()
-                } else {
-                    OpenDialog::files()
-                }
-                .multiple(true),
-            )
+        let selection = if directory {
+            file_dialog().title(t!("add-folder")).open_folders()
+        } else {
+            let title = if page == WorkspacePage::Browse {
+                "choose-dz-files"
+            } else {
+                "add-files"
+            };
+            file_dialog().title(t!(title)).open_files()
         };
         self.run(status, async move {
             #[cfg(target_arch = "wasm32")]
@@ -46,7 +45,7 @@ impl Workspace {
             )
             .await?;
             #[cfg(not(target_arch = "wasm32"))]
-            let files = read_paths(selection.await?.unwrap_or_default()).await?;
+            let files = read_paths(selection.await?).await?;
             self.import_files(files, page).await
         });
     }

@@ -3,37 +3,11 @@ use super::*;
 const AUTHOR_URL: &str = "https://space.bilibili.com/8217621";
 const REPO_URL: &str = "https://github.com/LambdaEd1th/dzip-tools";
 
-fn edge(p: Palette) -> Rgba {
-    rgba(if p.dark { 0x95b8c521 } else { 0x6b829424 })
-}
-
-fn shadow(y: f32, blur: f32, spread: f32, color: u32, inset: bool) -> BoxShadow {
-    BoxShadow {
-        offset_y: px(y),
-        blur: px(blur),
-        spread: px(spread),
-        color: rgba(color).into(),
-        inset,
-        ..Default::default()
-    }
-}
-
-fn control_surface(p: Palette, b: View) -> View {
-    b.min_h(px(44.))
-        .flex_shrink_0()
-        .px(px(12.))
-        .gap(px(9.))
-        .rounded(px(13.))
-        .border_1()
-        .border_color(edge(p))
-        .bg(rgba((p.soft_bg << 8) | if p.dark { 191 } else { 199 }))
-}
-
-fn control(p: Palette, b: View) -> View {
-    control_surface(p, b).hover(|style| style.border_color(rgba(0x33ccbb4d)).bg(rgba(0x33ccbb13)))
-}
-
-fn dialog_frame(title: String, panel: View, close: impl Fn() + Copy + 'static) -> Modal {
+pub(crate) fn dialog_frame(
+    title: String,
+    panel: View,
+    close: impl Fn() + Copy + 'static,
+) -> Dialog {
     nsh_base::dialog()
         .label(title)
         .animation(ModalAnimation::None)
@@ -47,8 +21,7 @@ fn dialog_frame(title: String, panel: View, close: impl Fn() + Copy + 'static) -
                     view()
                         .absolute()
                         .inset_0()
-                        .bg(rgba(0x0a141c57))
-                        .backdrop_blur(px(8.))
+                        .bg(rgba(0x100a236e))
                         .focusable(false)
                         .accessibility_elements_hidden(true)
                         .on_press(close),
@@ -57,49 +30,17 @@ fn dialog_frame(title: String, panel: View, close: impl Fn() + Copy + 'static) -
         )
 }
 
-fn panel(p: Palette, width: f32, height: f32, small: bool) -> View {
+pub(crate) fn panel(p: Palette, width: f32, height: f32) -> View {
     view()
         .w(px(width))
         .h(px(height))
-        .rounded(px(if small { 23. } else { 27. }))
+        .rounded(px(30.))
+        .bg(rgb(p.surface_solid))
         .overflow_hidden()
-        .border_1()
-        .border_color(rgba(if p.dark { 0x94a3b838 } else { 0xffffff73 }))
-        .bg(rgba(if p.dark { 0x0f172aad } else { 0xffffffb8 }))
-        .bg_linear(deg(135.))
-        .gradient_from(rgba(if p.dark { 0xffffff12 } else { 0xffffff4d }))
-        .gradient_via(rgba(0xffffff00))
-        .gradient_via_position(percentage(if p.dark { 0.38 } else { 0.34 }))
-        .gradient_to(rgba(if p.dark { 0xffffff06 } else { 0xffffff1f }))
-        .backdrop_blur(px(28.))
-        .backdrop_saturate(if p.dark { 2.2 } else { 1.9 })
-        .shadow([
-            shadow(
-                25.,
-                50.,
-                -12.,
-                if p.dark { 0x0000006b } else { 0x0000002e },
-                false,
-            ),
-            shadow(
-                0.,
-                0.,
-                1.,
-                if p.dark { 0xffffff0d } else { 0xffffff80 },
-                true,
-            ),
-            shadow(
-                1.,
-                0.,
-                0.,
-                if p.dark { 0xffffff14 } else { 0xffffffb3 },
-                true,
-            ),
-            shadow(-1., 0., 0., if p.dark { 0 } else { 0xffffff4d }, true),
-        ])
+        .shadow_lg()
 }
 
-fn header(
+pub(crate) fn header(
     p: Palette,
     symbol: I,
     title: String,
@@ -107,76 +48,29 @@ fn header(
     close_label: String,
     close: impl Fn() + 'static,
 ) -> View {
-    view()
-        .h(px(68.))
+    row()
         .flex_shrink_0()
-        .flex_row()
-        .items_center()
-        .pl(px(19.))
-        .pr(px(15.))
-        .gap(px(11.))
-        .border_b_1()
-        .border_color(edge(p))
-        .bg_linear(deg(90.))
-        .gradient_from(rgba(0x33ccbb1c))
-        .gradient_to(rgba(0x33ccbb00))
-        .gradient_to_position(percentage(0.72))
-        .child(
-            view()
-                .w(px(36.))
-                .h(px(36.))
-                .flex_shrink_0()
-                .items_center()
-                .justify_center()
-                .rounded(px(12.))
-                .bg(rgba(0x33ccbb1f))
-                .child(icon(
-                    symbol,
-                    if symbol == I::ScrollText { 17. } else { 16. },
-                    p.accent_text,
-                )),
-        )
+        .p(px(20.))
+        .gap(px(12.))
+        .child(emblem(symbol, 46., p.on_tonal, p.tonal))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.))
-                .gap(px(2.))
-                .child(label(title, 16., 730, p.ink))
-                .child(label(subtitle, 12., 400, p.soft)),
+                .gap(px(3.))
+                .child(label(title, 23., 650, p.ink).letter_spacing(px(-0.45)))
+                .child(label(subtitle, 13., 400, p.muted)),
         )
-        .child(
-            button(close_label, close)
-                .w(px(32.))
-                .h(px(32.))
-                .rounded(px(10.))
-                .hover(move |style| style.bg(rgb(p.soft_bg)))
-                .child(icon(I::X, 16., p.muted)),
-        )
+        .child(icon_button(p, close_label, I::X, close).bg(rgb(p.surface)))
 }
 
-fn section(p: Palette, symbol: I, title: String, separated: bool) -> View {
-    let mut section = view().flex_shrink_0();
-    if separated {
-        section = section.pt(px(18.)).border_t_1().border_color(edge(p));
-    }
-    section.child(
-        view()
-            .mx(px(2.))
-            .mb(px(9.))
-            .flex_row()
-            .items_center()
+fn section(p: Palette, symbol: I, title: String) -> View {
+    view().gap(px(10.)).child(
+        row()
             .gap(px(8.))
-            .child(
-                view()
-                    .w(px(26.))
-                    .h(px(26.))
-                    .rounded(px(9.))
-                    .bg(rgba(0x33ccbb1a))
-                    .items_center()
-                    .justify_center()
-                    .child(icon(symbol, 16., p.accent_text)),
-            )
-            .child(label(title, 13., 720, p.muted)),
+            .pl(px(4.))
+            .child(icon(symbol, 19., p.accent_text))
+            .child(label(title, 14., 650, p.accent_text)),
     )
 }
 
@@ -184,57 +78,57 @@ fn themes(s: Shell, p: Palette, small: bool) -> View {
     let mut segments = nsh_base::radio_group()
         .accessibility_label(t!("appearance-mode"))
         .flex_row()
-        .gap(px(4.))
-        .p(px(4.))
-        .rounded(px(14.))
-        .bg(rgb(p.control));
-    for (theme, code, key, symbol) in [
-        (
-            Appearance::System,
-            "system",
-            "appearance-system",
-            I::Monitor,
-        ),
-        (Appearance::Light, "light", "appearance-light", I::Sun),
-        (Appearance::Dark, "dark", "appearance-dark", I::Moon),
+        .gap(px(4.));
+    for (theme, key, symbol) in [
+        (Appearance::System, "appearance-system", I::Monitor),
+        (Appearance::Light, "appearance-light", I::Sun),
+        (Appearance::Dark, "appearance-dark", I::Moon),
     ] {
         let active = s.theme.get() == theme;
-        let color = if active { 0xffffff } else { p.muted };
+        let color = if active { p.on_accent } else { p.body };
         let title = t!(key);
-        let mut b = nsh_base::radio()
+        let mut b = expressive(nsh_base::radio())
             .accessibility_label(title.clone())
             .checked(move || s.theme.get() == theme)
-            .on_change(move |_: &bool| {
-                if let Err(error) = preferences::save_theme(code) {
-                    crate::session_log::event!(log::Level::Error, "{error}");
-                }
-                set_color_scheme(theme);
-                s.theme.set(theme);
-            })
+            .on_change(move |_: &bool| s.set_theme(theme))
             .flex_row()
             .items_center()
             .justify_center()
             .cursor(Cursor::Pointer)
-            .active(|s| s.opacity(0.8))
+            .focus_visible(move |s| {
+                s.outline(px(2.))
+                    .outline_color(rgb(p.accent))
+                    .outline_offset(px(2.))
+            })
             .flex_1()
             .min_w(px(0.))
-            .h(px(39.))
-            .gap(px(if small { 5. } else { 7. }))
-            .rounded(px(11.));
+            .min_h(px(52.))
+            .gap(px(7.))
+            .rounded_l(px(if active || theme == Appearance::System {
+                26.
+            } else {
+                8.
+            }))
+            .rounded_r(px(if active || theme == Appearance::Dark {
+                26.
+            } else {
+                8.
+            }))
+            .active(|s| s.rounded(px(14.)).scale(0.97));
         if active {
-            b = b
-                .element_ref(&s.selected_theme_radio)
-                .bg(rgb(p.accent))
-                .shadow([shadow(5., 13., 0., 0x33ccbb38, false)]);
+            b = b.element_ref(&s.selected_theme_radio).bg(rgb(p.accent));
+        } else {
+            b = b.bg(rgb(p.control)).hover(move |s| s.bg(rgb(p.tonal)));
         }
-        segments = segments.child(b.child(icon(symbol, 15., color)).child(label(
-            title,
-            if small { 12. } else { 13. },
-            690,
-            color,
-        )));
+        if small {
+            b = b.flex_col().gap(px(4.)).py(px(8.));
+        }
+        segments = segments.child(
+            b.child(icon(symbol, 20., color))
+                .child(label(title, if small { 13. } else { 14. }, 600, color).text_center()),
+        );
     }
-    section(p, I::Monitor, t!("appearance-mode"), false).child(segments)
+    section(p, I::Palette, t!("appearance-mode")).child(segments)
 }
 
 fn languages(p: Palette) -> View {
@@ -249,16 +143,21 @@ fn languages(p: Palette) -> View {
         })
         .collect::<Vec<_>>();
     let expanded = signal(false);
-    let trigger = control(p, view().flex_row().items_center())
+    let trigger = row()
+        .min_h(px(52.))
+        .px(px(16.))
+        .rounded(px(16.))
+        .bg(rgb(p.surface))
+        .hover(move |s| s.bg(rgb(p.control)))
         .w_full()
         .justify_between()
         .cursor(Cursor::Pointer)
-        .child(label(t!("language-self"), 13., 650, p.body))
+        .child(label(t!("language-self"), 15., 550, p.body))
         .child(
-            icon(I::ChevronDown, 16., p.body)
+            icon(I::ChevronDown, 22., p.body)
                 .rotate(move || deg(if expanded.get() { 180. } else { 0. })),
         );
-    section(p, I::Languages, title.clone(), false).child(
+    section(p, I::Languages, title.clone()).child(
         nsh_base::select()
             .accessibility_label(title)
             .items(items)
@@ -270,15 +169,15 @@ fn languages(p: Palette) -> View {
                 style
                     .rounded(px(13.))
                     .border_1()
-                    .border_color(edge(p))
+                    .border_color(rgb(p.line))
                     .bg(rgb(p.surface_solid))
                     .shadow_lg()
             })
             .list_style(|style| style.p(px(5.)).max_h(px(245.)))
-            .item_class("rounded-[9px] focus:bg-[#33ccbb19] selected:bg-[#33ccbb19]")
+            .item_class("rounded-[9px] focus:bg-[#8771ef26] selected:bg-[#8771ef26]")
             .item_style(|style| {
                 style
-                    .min_h(px(38.))
+                    .min_h(px(44.))
                     .px(px(10.))
                     .justify_center()
                     .cursor(Cursor::Pointer)
@@ -291,11 +190,11 @@ fn languages(p: Palette) -> View {
                     .justify_between()
                     .child(label(
                         item.title.clone(),
-                        13.,
-                        630,
+                        14.,
+                        550,
                         if active { p.accent_text } else { p.muted },
                     ))
-                    .children(active.then(|| icon(I::Check, 15., p.accent_text)))
+                    .children(active.then(|| icon(I::Check, 18., p.accent_text)))
             })
             .on_open_change(move |event: &nsh_base::SelectEvent| {
                 if let nsh_base::SelectEvent::OpenChange(open, reason) = event {
@@ -331,79 +230,78 @@ fn choose_language(tag: &str) {
 }
 
 fn about(p: Palette) -> View {
-    let mut details = control_surface(p, view()).py(px(5.)).gap(px(2.));
-    for (index, (key, value)) in [
-        ("version", env!("CARGO_PKG_VERSION")),
-        ("license", env!("CARGO_PKG_LICENSE")),
-        ("author", "LambdaEd1th"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut row = view()
-            .h(px(34.))
-            .flex_row()
-            .items_center()
+    let mut details = card(p, 18.).px(px(16.)).py(px(6.));
+    for (key, value, link) in [
+        ("version", env!("CARGO_PKG_VERSION"), None),
+        ("license", env!("CARGO_PKG_LICENSE"), None),
+        ("author", "LambdaEd1th", Some(AUTHOR_URL)),
+    ] {
+        let line = row()
+            .min_h(px(37.))
             .justify_between()
-            .gap(px(12.));
-        if index != 0 {
-            row = row.border_t_1().border_color(edge(p));
-        }
-        row = row.child(label(t!(key), 12., 400, p.muted));
-        if key == "author" {
-            row = row.child(
-                nsh_base::link()
-                    .href(AUTHOR_URL)
-                    .accessibility_label(value)
-                    .child(label(value, 12., 670, p.accent_text)),
-            );
+            .child(label(t!(key), 14., 400, p.muted));
+        details = details.child(if let Some(url) = link {
+            line.child(
+                nsh_base::link().href(url).accessibility_label(value).child(
+                    row()
+                        .gap(px(6.))
+                        .child(label(value, 14., 600, p.accent_text))
+                        .child(icon(I::ArrowOut, 16., p.accent_text)),
+                ),
+            )
         } else {
-            row = row.child(label(value, 12., 670, p.ink));
-        }
-        details = details.child(row);
+            line.child(label(value, 14., 550, p.ink))
+        });
     }
-    section(p, I::Info, t!("about"), true).child(details).child(
+    section(p, I::Info, t!("about")).child(details).child(
         nsh_base::link()
             .href(REPO_URL)
             .accessibility_label("GitHub")
             .child(
-                control(p, view().flex_row().items_center().justify_center())
-                    .mt(px(10.))
-                    .gap(px(8.))
-                    .child(icon(I::Github, 17., p.ink))
-                    .child(label("GitHub", 13., 700, p.ink)),
+                row()
+                    .justify_center()
+                    .gap(px(6.))
+                    .min_h(px(42.))
+                    .rounded_full()
+                    .hover(move |s| s.bg(rgb(p.tonal)))
+                    .child(label("GitHub", 15., 600, p.accent_text))
+                    .child(icon(I::ArrowOut, 18., p.accent_text)),
             ),
     )
 }
 
-pub(super) fn settings(s: Shell, p: Palette, w: f32, h: f32) -> Modal {
-    let small = w <= 420.;
-    let inset = if small { 9. } else { 16. };
-    let pad = if small { 16. } else { 19. };
+pub(super) fn settings(s: Shell, p: Palette, w: f32, h: f32) -> Dialog {
+    let small = w < 490.;
     let close = move || s.settings.set(false);
     let view_logs = t!("view-application-logs");
-    let log_section = section(p, I::ScrollText, t!("logs"), true).child(
-        control(p, button(view_logs.clone(), move || s.logs.set(true)))
+    let log_section = section(p, I::ScrollText, t!("logs")).child(
+        button(view_logs.clone(), move || s.logs.set(true))
             .element_ref(&s.logs_opener)
             .focusable(true)
-            .justify_start()
-            .child(icon(I::ScrollText, 17., p.accent_text))
-            .child(label(view_logs, 13., 650, p.body)),
+            .min_h(px(52.))
+            .px(px(16.))
+            .rounded(px(16.))
+            .bg(rgb(p.surface))
+            .hover(move |s| s.bg(rgb(p.control)))
+            .justify_between()
+            .gap(px(8.))
+            .child(label(view_logs, 15., 550, p.body).flex_1())
+            .child(icon(I::ChevronRight, 22., p.body)),
     );
     let content = view()
         .w_full()
-        .p(px(pad))
-        .gap(px(19.))
+        .px(px(if small { 16. } else { 24. }))
+        .pt(px(4.))
+        .pb(px(16.))
+        .gap(px(20.))
         .child(themes(s, p, small))
         .child(languages(p))
         .child(log_section)
         .child(about(p));
-    let fit = if small { 644. } else { 650. };
     let dialog = panel(
         p,
-        (w - inset * 2.).clamp(1., 440.),
-        (h - inset * 2.).clamp(1., fit),
-        small,
+        (w - 24.).clamp(1., 480.),
+        (h - 32.).clamp(1., if small { 630. } else { 612. }),
     )
     .child(header(
         p,
@@ -417,115 +315,55 @@ pub(super) fn settings(s: Shell, p: Palette, w: f32, h: f32) -> Modal {
     dialog_frame(t!("settings"), dialog, close)
 }
 
-pub(super) fn logs(s: Shell, p: Palette, w: f32, h: f32) -> Modal {
-    let small = w <= 420.;
-    let inset = if small { 9. } else { 16. };
-    let area = view()
-        .flex_1()
-        .min_h(px(0.))
-        .px(px(if small { 13. } else { 19. }))
-        .py(px(if small { 13. } else { 16. }))
-        .child(
-            nsh_base::input()
-                .flex_1()
-                .min_h(px(0.))
-                .multiline(true)
-                .readonly(true)
-                .auto_correct(false)
-                .value(move || s.ws.logs.text())
-                .placeholder(t!("no-log-entries"))
-                .placeholder_color(rgb(p.muted))
-                .text_color(rgb(p.body))
-                .font_family("ui-monospace, Menlo, Consolas, monospace")
-                .text_size(px(12.))
-                .line_height(px(19.8))
-                .px(px(14.))
-                .py(px(13.))
-                .rounded(px(13.))
-                .border_1()
-                .border_color(rgba(if p.dark { 0x95b8c53d } else { 0x59748738 }))
-                .bg(rgba(if p.dark { 0x050c125c } else { 0x0a181f0f }))
-                .label(t!("log-content")),
-        );
-    let mut actions = view()
-        .flex_shrink_0()
-        .flex_row()
-        .justify_end()
-        .gap(px(8.))
-        .px(px(if small { 13. } else { 19. }))
-        .pt(px(if small { 11. } else { 12. }))
-        .pb(px(if small { 13. } else { 16. }))
-        .border_t_1()
-        .border_color(edge(p));
-    for (export, key, symbol) in [
-        (false, "clear", I::Trash),
-        (true, "export-log", I::Download),
-    ] {
-        let color = if export { 0xffffff } else { p.body };
-        let title = t!(key);
-        let mut b = control(
-            p,
-            button(title.clone(), move || {
-                if export {
-                    s.ws.save_logs();
-                } else {
-                    s.ws.logs.clear();
-                }
-            }),
-        )
-        .min_h(px(38.))
-        .px(px(13.))
-        .gap(px(8.));
-        if export {
-            b = b
-                .bg_linear(deg(135.))
-                .gradient_from(rgb(0x54dccc))
-                .gradient_to(rgb(0x2ebcac))
-                .border_color(rgba(0x33ccbbbf))
-                .shadow([
-                    shadow(9., 24., 0., 0x33ccbb3d, false),
-                    shadow(1., 0., 0., 0xffffff59, true),
-                ]);
-        } else {
-            b = b.shadow([
-                shadow(
-                    8.,
-                    28.,
-                    0.,
-                    if p.dark { 0x0000002e } else { 0x2b4b5f12 },
-                    false,
-                ),
-                shadow(
-                    1.,
-                    0.,
-                    0.,
-                    if p.dark { 0xffffff09 } else { 0xffffffb8 },
-                    true,
-                ),
-            ]);
-        }
-        actions = actions.child(
-            b.child(icon(symbol, 16., color))
-                .child(label(title, 11., 680, color)),
-        );
-    }
+pub(super) fn logs(s: Shell, p: Palette, w: f32, h: f32) -> Dialog {
     let close = move || s.logs.set(false);
-    let fit = if small { 419. } else { 469. };
-    let dialog = panel(
-        p,
-        (w - inset * 2.).clamp(1., 650.),
-        (h - inset * 2.).clamp(1., fit),
-        small,
-    )
-    .child(header(
-        p,
-        I::ScrollText,
-        t!("application-logs"),
-        t!("logs-subtitle"),
-        t!("close-logs"),
-        close,
-    ))
-    .child(area)
-    .child(actions);
+    let pad = if w < 480. { 14. } else { 22. };
+    let area = view().flex_1().min_h(px(0.)).px(px(pad)).child(
+        nsh_base::input()
+            .flex_1()
+            .min_h(px(0.))
+            .multiline(true)
+            .readonly(true)
+            .auto_correct(false)
+            .value(move || s.ws.logs.text())
+            .placeholder(t!("no-log-entries"))
+            .placeholder_color(rgb(p.muted))
+            .text_color(rgb(p.body))
+            .font_family("ui-monospace, Menlo, Consolas, monospace")
+            .text_size(px(13.))
+            .line_height(px(21.))
+            .p(px(16.))
+            .rounded(px(16.))
+            .bg(rgb(p.surface))
+            .label(t!("log-content")),
+    );
+    let actions = row()
+        .flex_shrink_0()
+        .justify_end()
+        .gap(px(10.))
+        .p(px(pad))
+        .child(
+            action(p, Tone::Tonal, t!("clear"), I::Trash, move || {
+                s.ws.logs.clear()
+            })
+            .px(px(14.)),
+        )
+        .child(
+            action(p, Tone::Filled, t!("export-log"), I::Download, move || {
+                s.ws.save_logs()
+            })
+            .px(px(14.)),
+        );
+    let dialog = panel(p, (w - 24.).clamp(1., 780.), (h - 32.).clamp(1., 564.))
+        .child(header(
+            p,
+            I::ScrollText,
+            t!("application-logs"),
+            t!("logs-subtitle"),
+            t!("close-logs"),
+            close,
+        ))
+        .child(area)
+        .child(actions);
     dialog_frame(t!("application-logs"), dialog, close)
 }

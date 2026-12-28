@@ -12,269 +12,251 @@ use crate::{
 use nsh_core::Checked;
 use nsh_core::prelude::*;
 
-pub(crate) fn browser(ws: Workspace, p: Palette, w: f32) -> View {
-    let Some(archive) = ws.archive.get() else {
+pub(crate) fn browser(ws: Workspace, p: Palette, w: f32, h: f32) -> View {
+    let Some(a) = ws.archive.get() else {
         return view();
     };
-    let split = w > 920.;
-    let mut columns = view().gap(px(14.));
-    if split {
-        columns = columns.flex_row().items_start();
-    }
-    let table_archive = archive.clone();
-    let detail_archive = archive.clone();
-    let mut left = view().min_w(px(0.));
-    let mut right = view().min_w(px(0.));
-    if split {
-        left = left.flex_1();
-        right = right
-            .w(px(if w <= 1120. { 244. } else { 272. }))
-            .flex_shrink_0();
-    }
-    let title = archive.name.clone();
-    view()
-        .child(dynamic(move || heading(ws, p, w, &title)))
-        .child(stats(&archive, p, w))
-        .child(
-            columns
-                .child(left.child(dynamic(move || table(ws, p, w, &table_archive))))
-                .child(right.child(dynamic(move || {
-                    let focused = ws
-                        .focused_entry
-                        .get()
-                        .and_then(|id| detail_archive.entries.iter().find(|e| e.id == id));
-                    inspector(p, w, focused)
-                }))),
-        )
-}
-
-fn heading(ws: Workspace, p: Palette, w: f32, name: &str) -> View {
-    let phone = w <= 760.;
-    let small = w <= 420.;
-    let title_size = if phone {
-        28.
-    } else {
-        (w * 0.03).clamp(27., 40.)
-    };
-    let mut head = view()
-        .mx(px(if phone { 2. } else { 9. }))
-        .mb(px(if phone { 20. } else { 25. }))
-        .gap(px(if phone { 16. } else { 24. }));
-    // There is insufficient horizontal room for all four actions and the description on a tablet.
-    let stacked = w < 1200.;
-    if !stacked {
-        head = head.flex_row().items_end().justify_between();
-    }
-    let mut intro = view().min_w(px(0.));
-    if !stacked {
-        intro = intro.flex_1();
-    }
-    intro = intro
-        .child(label(t!("archive-overview"), 10., 800, p.accent_text).letter_spacing(px(1.8)))
-        .child(
-            label(name.to_owned(), title_size, 760, p.ink)
-                .truncate()
-                .letter_spacing(px(-0.045 * title_size))
-                .line_height(px(title_size * 1.05))
-                .mt(px(if phone { 6. } else { 7. }))
-                .mb(px(2.)),
-        )
-        .child(label(t!("archive-overview-description"), 12., 400, p.muted).line_height(px(18.6)));
-    let n = ws.selected.with(HashSet::len);
-    let mut actions = view()
+    let split = w >= 1010.;
+    let overview = signal(false);
+    let side = (w * 0.26).clamp(286., 356.);
+    let table_w = if split { w - side - 16. } else { w };
+    let header = heading(ws, p, w, &a, overview);
+    let index = a.clone();
+    let content = card(p, if w < 620. { 22. } else { 28. })
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_hidden()
+        .child(toolbar(ws, p, table_w))
+        .child(dynamic(move || table(ws, p, table_w, &index)));
+    let mut columns = view()
         .flex_row()
-        .items_center()
-        .gap(px(if small { 6. } else { 9. }));
-    for (idx, key, symbol) in [
-        (0, "edit-archive", I::Pencil),
-        (1, "extract-selected", I::Download),
-        (2, "extract-all", I::ArchiveRestore),
-        (3, "close-archive", I::X),
-    ] {
-        let primary = idx == 2;
-        let disabled = idx == 1 && n == 0;
-        let mut caption = t!(key);
-        if idx == 1 && n > 0 {
-            caption = format!("{caption} ({n})");
-        }
-        let color = if primary { 0xffffff } else { p.body };
-        let mut action = button(caption.clone(), move || match idx {
-            0 => ws.edit(),
-            1 => ws.extract(false),
-            2 => ws.extract(true),
-            _ => ws.close(),
-        })
-        .h(px(42.))
-        .min_w(px(0.))
-        .rounded(px(14.))
-        .gap(px(if small { 5. } else { 8. }))
-        .border_1()
-        .border_color(rgb(if primary { p.accent } else { p.line }))
-        .bg(rgb(p.soft_bg))
-        .disabled(disabled)
-        .opacity(if disabled { 0.45 } else { 1. });
-        if primary {
-            action = action
-                .bg_linear(deg(135.))
-                .gradient_from(rgb(0x50dccc))
-                .gradient_to(rgb(0x29bba9));
-        }
-        if !phone {
-            action = action.px(px(15.));
-        } else if idx == 3 && small {
-            action = action.w(px(42.));
-        } else {
-            action = action.flex_1();
-        }
-        action = action.child(icon(symbol, 17., color));
-        if !(idx == 3 && small) {
-            action =
-                action.child(label(caption, if small { 11. } else { 12. }, 650, color).truncate());
-        }
-        actions = actions.child(action);
+        .gap(px(16.))
+        .flex_1()
+        .min_h(px(0.))
+        .child(content);
+    if split {
+        columns = columns.child(
+            scroll()
+                .w(px(side))
+                .flex_shrink_0()
+                .rounded(px(28.))
+                .overflow_hidden()
+                .child(dynamic(move || match focused(ws, &a) {
+                    Some(entry) => inspector(ws, p, entry),
+                    None => summary(p, &a),
+                })),
+        );
+    } else {
+        columns = columns.child(dynamic(move || {
+            let entry = focused(ws, &a);
+            (overview.get() || entry.is_some()).then(|| {
+                let close = move || {
+                    overview.set(false);
+                    ws.focused_entry.set(None);
+                };
+                let title = t!(if entry.is_some() {
+                    "file-details"
+                } else {
+                    "archive-overview"
+                });
+                let body = if let Some(entry) = entry {
+                    inspector(ws, p, entry)
+                } else {
+                    summary(p, &a).child(action(p, Tone::Quiet, t!("close-details"), I::X, close))
+                };
+                crate::ui::dialog_frame(
+                    title,
+                    card(p, 28.)
+                        .w(px(w.min(420.)))
+                        .max_h(px((window().height.0 - 40.).max(1.)))
+                        .overflow_hidden()
+                        .child(scroll().min_h(px(0.)).child(body)),
+                    close,
+                )
+            })
+        }));
     }
-    head.child(intro).child(actions)
+    view()
+        .gap(px(14.))
+        .h(px(h.max(if w < 680. { 484. } else { 380. })))
+        .child(header)
+        .child(columns)
 }
 
-fn stats(a: &LoadedArchive, p: Palette, w: f32) -> View {
-    let phone = w <= 760.;
-    let compact = w <= 420.;
-    let gap = if phone { 8. } else { 13. };
+fn focused(ws: Workspace, archive: &LoadedArchive) -> Option<&EntryView> {
+    let id = ws.focused_entry.get()?;
+    archive.entries.iter().find(|e| e.id == id)
+}
+
+fn heading(ws: Workspace, p: Palette, w: f32, a: &LoadedArchive, overview: Signal<bool>) -> View {
+    let narrow = w < 720.;
+    let close = icon_button(p, t!("close-archive"), I::X, move || ws.close());
     let size = human_size(a.source_size);
-    let size = if a.source_complete {
-        size
+    let caption = if a.source_complete {
+        t!("draft-summary", count = a.entries.len(), size = size)
     } else {
-        format!("{size} ({}/{})", a.loaded_volume_count, a.volume_count)
+        format!(
+            "{size} · {} / {} {}",
+            a.loaded_volume_count,
+            a.volume_count,
+            t!("volumes")
+        )
     };
-    let ratio = if a.source_complete {
-        format!("{}%", ratio_percent(a.source_size, a.unpacked_size))
-    } else {
-        t!("pending-generation")
-    };
-    let tiles = [
-        (
-            "files",
-            I::Files,
-            a.entries.len().to_string(),
-            t!("chunk-count", count = a.chunk_count),
-            p.accent_text,
-            0x33ccbb1f,
-        ),
-        (
-            "archive-size",
-            I::HardDrive,
-            size,
-            t!("volume-count", count = a.volume_count),
-            0x4e8ee8,
-            0x6aa9ff21,
-        ),
-        (
-            "unpacked",
-            I::Expand,
-            human_size(a.unpacked_size),
-            t!("original-total"),
-            0xe65e91,
-            0xff78a821,
-        ),
-        (
-            "compression-ratio",
-            I::Gauge,
-            ratio,
-            t!("ratio-note"),
-            0xc98c20,
-            0xf7b94b26,
-        ),
-    ];
-    let mut out = view().gap(px(gap)).mb(px(14.));
-    for row in tiles.chunks(if w <= 920. { 2 } else { 4 }) {
-        let mut line = view().flex_row().gap(px(gap));
-        for (key, symbol, value, note, color, bg) in row {
-            let mut copy = view()
+    let mut intro = row()
+        .gap(px(if narrow { 10. } else { 16. }))
+        .child(
+            emblem(
+                I::Archive,
+                if narrow { 48. } else { 60. },
+                p.on_tonal,
+                p.tonal,
+            )
+            .rounded(px(if narrow { 17. } else { 21. })),
+        )
+        .child(
+            view()
                 .flex_1()
                 .min_w(px(0.))
-                .child(label(t!(key), 11., 600, p.muted))
+                .gap(px(2.))
                 .child(
-                    label(
-                        value.clone(),
-                        if compact {
-                            15.
-                        } else if phone {
-                            17.
-                        } else {
-                            21.
-                        },
-                        730,
-                        p.ink,
-                    )
-                    .truncate()
-                    .mt(px(2.)),
-                );
-            if !compact {
-                copy = copy.child(label(note.clone(), 10., 400, p.soft));
-            }
-            line = line.child(
-                card(p, if phone { 18. } else { 20. })
-                    .flex_1()
-                    .overflow_hidden()
-                    .min_h(px(if compact {
-                        80.
-                    } else if phone {
-                        91.
-                    } else {
-                        108.
-                    }))
-                    .flex_row()
-                    .items_center()
-                    .gap(px(if phone { 9. } else { 13. }))
-                    .p(px(if compact {
-                        11.
-                    } else if phone {
-                        13.
-                    } else {
-                        18.
-                    }))
-                    .child(
-                        view()
-                            .absolute()
-                            .top(px(-36.))
-                            .right(px(-30.))
-                            .w(px(105.))
-                            .h(px(105.))
-                            .rounded_full()
-                            .bg(rgba((p.ink << 8) | 14)),
-                    )
-                    .child(icon_box(
-                        *symbol,
-                        if compact {
-                            31.
-                        } else if phone {
-                            35.
-                        } else {
-                            43.
-                        },
-                        20.,
-                        if phone { 12. } else { 15. },
-                        *color,
-                        *bg,
-                    ))
-                    .child(copy),
-            );
-        }
-        out = out.child(line);
+                    label(a.name.clone(), if narrow { 24. } else { 32. }, 650, p.ink)
+                        .letter_spacing(px(-0.6))
+                        .truncate(),
+                )
+                .child(label(caption, 14., 450, p.muted).truncate()),
+        );
+    if w < 1010. {
+        intro = intro.child(icon_button(p, t!("archive-overview"), I::Info, move || {
+            overview.set(true)
+        }));
     }
-    out
+    let mut actions = row().gap(px(10.));
+    let edit = action(p, Tone::Tonal, t!("edit-archive"), I::Pencil, move || {
+        ws.edit()
+    });
+    let extract = action(
+        p,
+        Tone::Filled,
+        t!("extract-all"),
+        I::ArchiveRestore,
+        move || ws.extract(true),
+    );
+    if narrow {
+        intro = intro.child(close);
+        actions = actions
+            .child(edit.flex_1().px(px(8.)))
+            .child(extract.flex_1().px(px(8.)));
+    } else {
+        intro = intro.flex_1();
+        actions = actions.child(edit).child(extract).child(close);
+    }
+    let head = if narrow { view() } else { row() };
+    head.px(px(if narrow { 2. } else { 8. }))
+        .py(px(6.))
+        .gap(px(14.))
+        .flex_shrink_0()
+        .child(intro)
+        .child(actions)
 }
 
-fn icon_box(symbol: I, size: f32, glyph: f32, radius: f32, color: u32, bg: u32) -> View {
+fn toolbar(ws: Workspace, p: Palette, w: f32) -> View {
+    let phone = w < 620.;
+    let mut search = row()
+        .h(px(48.))
+        .px(px(14.))
+        .gap(px(10.))
+        .bg(rgb(p.soft_bg))
+        .rounded_full()
+        .focus_within(move |s| s.outline(px(2.)).outline_color(rgb(p.accent)))
+        .child(icon(I::Search, 22., p.muted))
+        .child(
+            nsh_core::element::input()
+                .flex_1()
+                .min_w(px(0.))
+                .label(t!("search-archive"))
+                .placeholder(t!("search-placeholder"))
+                .placeholder_color(rgb(p.muted))
+                .value(move || ws.search.get())
+                .on_change(move |v: &str| {
+                    ws.search.set(v.to_owned());
+                    ws.focused_entry.set(None);
+                })
+                .text_size(px(15.))
+                .text_color(rgb(p.ink)),
+        )
+        .child(dynamic(move || {
+            (!ws.search.with(String::is_empty)).then(|| {
+                icon_button(p, t!("clear-search"), I::X, move || {
+                    ws.search.set(String::new())
+                })
+                .w(px(36.))
+                .h(px(36.))
+            })
+        }));
+    let mut toolbar = row().flex_shrink_0().gap(px(12.));
+    if phone {
+        search = search.w_full();
+    } else {
+        search = search.w(px((w * 0.45).min(370.)));
+        toolbar = toolbar.child(
+            label(t!("archive-contents"), 21., 620, p.ink)
+                .letter_spacing(px(-0.4))
+                .flex_1(),
+        );
+    }
     view()
-        .w(px(size))
-        .h(px(size))
         .flex_shrink_0()
-        .rounded(px(radius))
-        .items_center()
-        .justify_center()
-        .bg(rgba(bg))
-        .child(icon(symbol, glyph, color))
+        .p(px(if phone { 12. } else { 20. }))
+        .pb(px(0.))
+        .child(toolbar.child(search))
+        .child(dynamic(move || {
+            let n = ws.selected.with(HashSet::len);
+            (n > 0).then(|| selection(ws, p, n, w))
+        }))
+}
+
+fn selection(ws: Workspace, p: Palette, n: usize, w: f32) -> View {
+    let mut line = row()
+        .mt(px(12.))
+        .p(px(6.))
+        .gap(px(8.))
+        .rounded(px(22.))
+        .bg(rgb(p.tonal))
+        .child(icon_button(p, t!("clear"), I::X, move || {
+            ws.selected.update(HashSet::clear)
+        }));
+    if w > 540. {
+        let size = ws.archive.with(|a| {
+            ws.selected.with(|s| {
+                a.iter()
+                    .flat_map(|a| a.entries.iter())
+                    .filter(|e| s.contains(&e.id))
+                    .fold(0u64, |n, e| n.saturating_add(e.size))
+            })
+        });
+        line = line.child(
+            label(
+                format!(
+                    "{} · {}",
+                    t!("selected-summary", count = n),
+                    human_size(size)
+                ),
+                14.,
+                600,
+                p.on_tonal,
+            )
+            .flex_1(),
+        );
+    }
+    let title = format!("{} ({n})", t!("extract-selected"));
+    let extract = action(p, Tone::Filled, title, I::Download, move || {
+        ws.extract(false)
+    });
+    line.child(if w > 540. {
+        extract
+    } else {
+        extract.flex_1().px(px(10.))
+    })
 }
 
 fn select_state(selected: &HashSet<usize>, ids: &[usize]) -> Checked {
@@ -298,52 +280,53 @@ fn toggle_group(selected: &mut HashSet<usize>, ids: &[usize]) {
     }
 }
 
-fn checkbox(
-    ws: Workspace,
-    p: Palette,
-    title: String,
-    ids: Vec<usize>,
-    selected: &HashSet<usize>,
-    slot: f32,
-) -> impl IntoElement {
-    let state = select_state(selected, &ids);
-    let control = nsh_base::checkbox()
+fn checkbox(ws: Workspace, p: Palette, title: String, ids: Vec<usize>) -> impl IntoElement {
+    let empty = ids.is_empty();
+    let ids = std::rc::Rc::new(ids);
+    let tracked = ids.clone();
+    let state = computed(move || ws.selected.with(|s| select_state(s, &tracked)));
+    nsh_base::checkbox()
         .accessibility_label(title)
-        .checked(state == Checked::True)
-        .indeterminate(state == Checked::Mixed)
-        .disabled(ids.is_empty())
+        .checked(move || state.get() == Checked::True)
+        .indeterminate(move || state.get() == Checked::Mixed)
+        .disabled(empty)
         .on_change(move |_: &bool| ws.selected.update(|s| toggle_group(s, &ids)))
         .flex_row()
         .items_center()
         .justify_center()
         .cursor(Cursor::Pointer)
+        .rounded_full()
+        .hover(move |s| s.bg(rgb(p.control)))
         .active(|s| s.opacity(0.8))
-        .w(px(slot))
-        .min_h(px(34.))
+        .w(px(44.))
+        .h(px(44.))
         .flex_shrink_0()
-        .indicator_style(|s| {
-            s.size(px(15.))
-                .mr(px(if slot > 30. { 4. } else { 0. }))
-                .rounded(px(3.))
-                .border_1()
-                .border_color(rgb(if state == Checked::False {
-                    p.muted
-                } else {
-                    p.accent_text
-                }))
+        .indicator_style(move |s| {
+            s.size(px(19.))
+                .rounded(px(5.))
+                .border(px(2.))
+                .border_color(move || {
+                    rgb(if state.get() == Checked::False {
+                        p.muted
+                    } else {
+                        p.accent
+                    })
+                })
                 .items_center()
                 .justify_center()
-                .bg(rgb(if state == Checked::True {
-                    p.accent_text
-                } else {
-                    p.surface_solid
-                }))
-        });
-    match state {
-        Checked::True => control.indicator(icon(I::Check, 12., 0xffffff)),
-        Checked::Mixed => control.indicator(view().w(px(7.)).h(px(2.)).bg(rgb(p.accent_text))),
-        Checked::False => control,
-    }
+                .bg(move || {
+                    if state.get() == Checked::False {
+                        rgba(0)
+                    } else {
+                        rgb(p.accent)
+                    }
+                })
+        })
+        .indicator(dynamic(move || match state.get() {
+            Checked::True => view().child(icon(I::Check, 16., p.on_accent)),
+            Checked::Mixed => view().w(px(10.)).h(px(2.)).bg(rgb(p.on_accent)),
+            Checked::False => view(),
+        }))
 }
 
 fn navigate(ws: Workspace, target: String) {
@@ -353,287 +336,181 @@ fn navigate(ws: Workspace, target: String) {
     });
 }
 
-fn breadcrumb_bar(ws: Workspace, p: Palette, dir: &str, search: bool) -> View {
+fn breadcrumb_bar(
+    ws: Workspace,
+    p: Palette,
+    dir: &str,
+    search: bool,
+    summary: String,
+    w: f32,
+) -> View {
     let parent = browser::parent_browser_directory(dir);
-    let disabled = dir.is_empty() || search;
-    let back = button(t!("go-parent-folder"), move || navigate(ws, parent.clone()))
-        .w(px(32.))
-        .h(px(32.))
-        .flex_shrink_0()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(rgb(p.line))
-        .bg(rgb(p.soft_bg))
-        .disabled(disabled)
-        .opacity(if disabled { 0.38 } else { 1. })
-        .child(icon(I::ArrowLeft, 16., p.muted));
     let root = t!(if search { "search-results" } else { "root" });
-    let active = dir.is_empty() || search;
-    let root_color = if active { p.accent_text } else { p.muted };
-    let mut crumbs = view().flex_row().items_center().gap(px(2.)).child(
+    let mut crumbs = row().gap(px(2.)).child(
         button(root.clone(), move || navigate(ws, String::new()))
             .disabled(search)
-            .h(px(30.))
+            .h(px(40.))
             .px(px(8.))
             .gap(px(6.))
-            .rounded(px(9.))
-            .bg(rgba(if active { 0x33ccbb14 } else { 0 }))
-            .child(icon(I::Home, 14., root_color))
-            .child(label(root, 11., 620, root_color)),
+            .rounded(px(20.))
+            .hover(move |s| s.bg(rgb(p.soft_bg)))
+            .child(icon(
+                if search { I::Search } else { I::Home },
+                18.,
+                p.accent_text,
+            ))
+            .child(label(root, 14., 600, p.accent_text)),
     );
     if !search {
         for crumb in browser::browser_breadcrumbs(dir) {
             let active = crumb.path == dir;
-            crumbs = crumbs.child(icon(I::ChevronRight, 13., p.soft)).child(
+            crumbs = crumbs.child(icon(I::ChevronRight, 18., p.soft)).child(
                 button(crumb.name.clone(), move || navigate(ws, crumb.path.clone()))
-                    .h(px(30.))
+                    .h(px(40.))
                     .px(px(8.))
-                    .rounded(px(9.))
-                    .bg(rgba(if active { 0x33ccbb14 } else { 0 }))
+                    .rounded(px(20.))
+                    .hover(move |s| s.bg(rgb(p.soft_bg)))
                     .child(label(
                         crumb.name,
-                        11.,
-                        620,
-                        if active { p.accent_text } else { p.muted },
+                        14.,
+                        550,
+                        if active { p.ink } else { p.muted },
                     )),
             );
         }
     }
-    view()
-        .h(px(48.))
-        .flex_row()
-        .items_center()
-        .gap(px(8.))
-        .px(px(16.))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .bg(rgba(0x33ccbb06))
-        .child(back)
-        .child(
-            scroll()
-                .horizontal()
-                .scrollbar(false)
-                .flex_1()
-                .min_w(px(0.))
-                .label(t!("archive-path"))
-                .child(crumbs),
-        )
+    let mut bar = row()
+        .h(px(54.))
+        .flex_shrink_0()
+        .px(px(if w < 620. { 10. } else { 16. }))
+        .gap(px(6.));
+    if !dir.is_empty() && !search {
+        bar = bar.child(icon_button(p, t!("go-parent-folder"), I::Back, move || {
+            navigate(ws, parent.clone())
+        }));
+    }
+    bar = bar.child(
+        scroll()
+            .horizontal()
+            .scrollbar(false)
+            .flex_1()
+            .min_w(px(0.))
+            .label(t!("archive-path"))
+            .child(crumbs),
+    );
+    if w >= 620. {
+        bar = bar.child(label(summary, 13., 450, p.muted).pr(px(6.)));
+    }
+    bar
 }
 
 fn table(ws: Workspace, p: Palette, w: f32, a: &LoadedArchive) -> View {
-    let phone = w <= 760.;
+    let compact = w < 680.;
     let dir = ws.browse_path.get();
     let q = ws.search.with(|s| s.trim().to_lowercase());
     let search = !q.is_empty();
     let (folders, files) = browser::build_browser_listing(&a.entries, &dir, &q);
-    let selected = ws.selected.get();
-    let focused = ws.focused_entry.get();
     let selectable = if search {
         files.iter().map(|f| f.id).collect()
     } else {
         browser::entry_ids_in_directory(&a.entries, &dir)
     };
-    let (folder_count, file_count) = (folders.len(), files.len());
     let summary = t!(
         if search {
             "contents-search-summary"
         } else {
             "contents-summary"
         },
-        folders = folder_count,
-        files = file_count,
+        folders = folders.len(),
+        files = files.len()
     );
-    let mut toolbar = view()
-        .min_h(px(if phone { 68. } else { 76. }))
-        .flex_row()
-        .items_center()
-        .gap(px(11.))
-        .px(px(if phone { 14. } else { 18. }))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .child(icon_box(
-            I::ListTree,
-            38.,
-            18.,
-            13.,
-            p.accent_text,
-            0x33ccbb1a,
-        ))
-        .child(
+    let mut head = row()
+        .h(px(44.))
+        .flex_shrink_0()
+        .gap(px(8.))
+        .px(px(8.))
+        .bg(rgb(p.soft_bg))
+        .child(checkbox(ws, p, t!("select-visible"), selectable));
+    if compact {
+        head = head.child(label(summary.clone(), 13., 500, p.muted).truncate());
+    } else {
+        for (i, key) in [
+            "name",
+            "original-size",
+            "packed-size",
+            "algorithm",
+            "volume",
+        ]
+        .iter()
+        .enumerate()
+        {
+            head = head.child(column(i).child(label(t!(key), 13., 600, p.muted).truncate()));
+        }
+        head = head.child(view().w(px(16.)));
+    }
+    let panel = view()
+        .flex_1()
+        .min_h(px(0.))
+        .child(breadcrumb_bar(ws, p, &dir, search, summary, w))
+        .child(head);
+    if folders.is_empty() && files.is_empty() {
+        return panel.child(
             view()
                 .flex_1()
-                .min_w(px(0.))
-                .child(label(t!("archive-contents"), 13., 700, p.ink))
-                .child(label(summary, 11., 400, p.soft).mt(px(2.))),
-        );
-    if !selected.is_empty() {
-        let mut selection = view()
-            .flex_row()
-            .items_center()
-            .gap(px(6.))
-            .px(px(8.))
-            .min_h(px(34.))
-            .rounded(px(12.))
-            .bg(rgba(0x33ccbb14));
-        if w > 420. {
-            selection = selection.child(label(
-                t!("selected-summary", count = selected.len()),
-                11.,
-                500,
-                p.accent_text,
-            ));
-        }
-        if !phone {
-            let size = a
-                .entries
-                .iter()
-                .filter(|e| selected.contains(&e.id))
-                .fold(0u64, |n, e| n.saturating_add(e.size));
-            selection = selection.child(label(human_size(size), 11., 700, p.accent_text));
-        }
-        let clear = t!("clear");
-        toolbar = toolbar.child(
-            selection.child(
-                button(clear.clone(), move || ws.selected.update(HashSet::clear))
-                    .rounded(px(7.))
-                    .bg(rgb(p.surface_solid))
-                    .p(px(4.))
-                    .child(label(clear, 10., 500, p.muted)),
-            ),
-        );
-    }
-    let mut panel = card(p, if phone { 20. } else { 24. })
-        .overflow_hidden()
-        .child(toolbar)
-        .child(breadcrumb_bar(ws, p, &dir, search));
-    let mut head = view()
-        .h(px(40.))
-        .flex_row()
-        .items_center()
-        .px(px(17.))
-        .bg(rgb(p.soft_bg))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .child(checkbox(
-            ws,
-            p,
-            t!("select-visible"),
-            selectable,
-            &selected,
-            if phone { 30. } else { 34. },
-        ));
-    let keys = [
-        "name",
-        "original-size",
-        "packed-size",
-        "algorithm",
-        "volume",
-    ];
-    for (i, key) in keys.iter().enumerate().take(if phone { 1 } else { 5 }) {
-        head = head.child(
-            column(i)
-                .child(label(t!(key).to_uppercase(), 11., 700, p.soft).letter_spacing(px(0.44))),
-        );
-    }
-    if !phone {
-        head = head.child(view().w(px(34.)));
-    }
-    panel = panel.child(head);
-    if folders.is_empty() && files.is_empty() {
-        panel = panel.child(
-            view()
-                .min_h(px(260.))
+                .min_h(px(0.))
                 .items_center()
                 .justify_center()
-                .child(icon(
+                .gap(px(6.))
+                .child(emblem(
                     if search { I::SearchX } else { I::FolderOpen },
-                    32.,
-                    p.soft,
+                    54.,
+                    p.on_tonal,
+                    p.tonal,
                 ))
-                .child(
-                    label(
-                        t!(if search { "no-matches" } else { "empty-folder" }),
-                        12.,
-                        700,
-                        p.body,
-                    )
-                    .mt(px(12.)),
-                )
-                .child(
-                    label(
-                        t!(if search {
-                            "no-matches-hint"
-                        } else {
-                            "empty-folder-hint"
-                        }),
-                        11.,
-                        400,
-                        p.soft,
-                    )
-                    .mt(px(4.)),
-                ),
-        );
-    }
-    for f in folders {
-        panel = panel.child(list_row(ws, p, w, Row::Folder(f), &selected, focused));
-    }
-    for e in files {
-        panel = panel.child(list_row(ws, p, w, Row::File(e), &selected, focused));
-    }
-    let footer_text = if search {
-        t!(
-            "search-summary",
-            visible = file_count,
-            total = a.entries.len(),
-        )
-    } else {
-        t!(
-            "directory-summary",
-            folders = folder_count,
-            files = file_count
-        )
-    };
-    let mut footer = view()
-        .min_h(px(if phone { 40. } else { 44. }))
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .bg(rgb(p.soft_bg))
-        .px(px(18.))
-        .child(label(footer_text, 11., 400, p.soft));
-    if !phone {
-        footer = footer.child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(5.))
-                .child(icon(
-                    if search { I::Search } else { I::MousePointer },
-                    14.,
-                    p.soft,
+                .child(label(
+                    t!(if search { "no-matches" } else { "empty-folder" }),
+                    17.,
+                    600,
+                    p.ink,
                 ))
                 .child(label(
                     t!(if search {
-                        "searching-archive"
+                        "no-matches-hint"
                     } else {
-                        "browse-hint"
+                        "empty-folder-hint"
                     }),
-                    11.,
+                    14.,
                     400,
-                    p.soft,
+                    p.muted,
                 )),
         );
     }
-    panel.child(footer)
+
+    // The directory/query projection is immutable for the lifetime of this list.
+    // Read Position inside the binding: NSH recycles cells on long scrolls.
+    let items: Vec<Row> = folders
+        .into_iter()
+        .map(Row::Folder)
+        .chain(files.into_iter().map(Row::File))
+        .collect();
+    let len = items.len();
+    let rows = stored(items);
+    panel.child(
+        list(len, move |at| {
+            dynamic(move || rows.with(|items| list_row(ws, p, &items[at.index()], compact, search)))
+        })
+        .estimated_item_size(px(64.))
+        .flex_1()
+        .min_h(px(0.)),
+    )
 }
 
 fn column(i: usize) -> View {
-    // Starts and proportions match the grid used by both the header and the rows.
     view()
         .w(px(0.))
-        .flex_grow([1.82, 0.48, 0.48, 0.62, 0.62][i])
+        .flex_grow([2.1, 0.95, 0.9, 0.88, 1.03][i])
         .min_w(px(0.))
-        .pr(px(8.))
+        .pr(px(6.))
 }
 
 fn folder_name(e: &EntryView) -> String {
@@ -663,37 +540,8 @@ enum Row {
     File(EntryView),
 }
 
-fn pill(value: String, p: Palette, folder: bool) -> View {
-    view()
-        .min_w(px(0.))
-        .min_h(px(34.))
-        .px(px(8.))
-        .rounded(px(10.))
-        .justify_center()
-        .border_1()
-        .border_color(rgba(if folder { 0xf7b94b33 } else { 0x33ccbb24 }))
-        .bg(rgba(if folder { 0xf7b94b17 } else { 0x33ccbb12 }))
-        .child(
-            label(
-                value,
-                11.,
-                720,
-                if folder { 0xc48522 } else { p.accent_text },
-            )
-            .truncate(),
-        )
-}
-
-fn list_row(
-    ws: Workspace,
-    p: Palette,
-    w: f32,
-    row: Row,
-    selected: &HashSet<usize>,
-    focused: Option<usize>,
-) -> View {
-    let phone = w <= 760.;
-    let folder = matches!(row, Row::Folder(_));
+fn list_row(ws: Workspace, p: Palette, item: &Row, compact: bool, search: bool) -> View {
+    let folder = matches!(item, Row::Folder(_));
     let (
         name,
         subtitle,
@@ -702,11 +550,11 @@ fn list_row(
         method,
         volume_label,
         ids,
-        active,
+        entry_id,
         select_label,
         open_label,
         symbol,
-    ) = match &row {
+    ) = match item {
         Row::Folder(f) => (
             f.name.clone(),
             t!("folder-file-count", count = f.file_count),
@@ -715,7 +563,7 @@ fn list_row(
             t!("folder"),
             None,
             f.entry_ids.clone(),
-            false,
+            None,
             t!("select-folder", name = f.name),
             t!("open-folder", name = f.name),
             I::Folder,
@@ -728,261 +576,230 @@ fn list_row(
             e.compression.to_string().to_uppercase(),
             Some(volume(e.volume)),
             vec![e.id],
-            focused == Some(e.id),
+            Some(e.id),
             t!("select-file", name = e.path),
             e.path.clone(),
             icon_for_file(&e.name),
         ),
     };
-    let name_cell = view()
+    let path = match item {
+        Row::Folder(f) => Some(f.path.clone()),
+        Row::File(_) => None,
+    };
+    let active = move || entry_id.is_some() && ws.focused_entry.get() == entry_id;
+    let first = human_size(original);
+    let second = packed_size(packed);
+    let mut texts = view()
+        .flex_1()
         .min_w(px(0.))
-        .flex_row()
-        .items_center()
-        .gap(px(11.))
-        .child(icon_box(
-            symbol,
-            35.,
-            19.,
-            11.,
-            if folder { 0xe6a83f } else { p.accent_text },
-            if folder { 0xf7b94b1f } else { 0x33ccbb17 },
+        .gap(px(2.))
+        .child(label(name, 15., 550, p.ink).truncate());
+    if compact || search || folder {
+        let sub = if compact {
+            if folder {
+                format!("{subtitle} · {first}")
+            } else if search {
+                format!("{subtitle} · {first} · {method}")
+            } else {
+                format!("{first} → {second} · {method}")
+            }
+        } else {
+            subtitle
+        };
+        texts = texts.child(label(sub, 13., 400, p.muted).truncate());
+    }
+    let name_cell = row()
+        .gap(px(12.))
+        .child(file_emblem(p, symbol, 38.))
+        .child(texts);
+    let mut open = button(open_label, move || {
+        if let Some(path) = &path {
+            navigate(ws, path.clone())
+        } else {
+            ws.focused_entry.set(entry_id)
+        }
+    })
+    .flex_1()
+    .gap(px(8.))
+    .min_h(px(64.))
+    .justify_start();
+    if compact {
+        open = open.child(name_cell.flex_1());
+    } else {
+        open = open
+            .child(column(0).child(name_cell))
+            .child(column(1).child(label(first, 14., 450, p.body).truncate()))
+            .child(column(2).child(label(second, 14., 450, p.body).truncate()))
+            .child(
+                column(3).items_start().child(
+                    view()
+                        .rounded(px(9.))
+                        .px(px(9.))
+                        .py(px(5.))
+                        .bg(rgb(if folder { p.amber } else { p.mint }))
+                        .child(
+                            label(
+                                method,
+                                12.,
+                                650,
+                                if folder { p.on_amber } else { p.on_mint },
+                            )
+                            .truncate(),
+                        ),
+                ),
+            )
+            .child(column(4).child(
+                label(volume_label.unwrap_or_else(|| "—".into()), 13., 450, p.body).truncate(),
+            ));
+    }
+    row()
+        .w_full()
+        .px(px(8.))
+        .gap(px(8.))
+        .bg(move || rgb(if active() { p.tonal } else { p.surface }))
+        .border_b_1()
+        .border_color(rgb(p.soft_bg))
+        .hover(move |s| s.bg(rgb(p.soft_bg)))
+        .child(checkbox(ws, p, select_label, ids))
+        .child(open.child(icon(
+            if folder { I::ChevronRight } else { I::Info },
+            16.,
+            p.soft,
+        )))
+}
+
+fn detail(p: Palette, key: &str, value: String) -> View {
+    row()
+        .min_h(px(42.))
+        .gap(px(10.))
+        .py(px(6.))
+        .border_b_1()
+        .border_color(rgb(p.line))
+        .child(label(t!(key), 14., 400, p.muted).flex_1())
+        .child(
+            label(value, 14., 600, p.ink)
+                .max_w(relative(0.56))
+                .text_right(),
+        )
+}
+
+fn ratio(p: Palette, packed: Option<u64>, original: u64) -> View {
+    let percent = packed
+        .filter(|_| original > 0)
+        .map(|v| ratio_percent(v, original));
+    let (value, note) = match percent {
+        None if packed.is_none() => (t!("pending-generation"), t!("ratio-note")),
+        None => ("—".to_string(), t!("ratio-note")),
+        Some(n) if n > 100 => (format!("{n}%"), t!("larger-size", percent = n - 100)),
+        Some(n) => (format!("{n}%"), t!("saved-space", percent = 100 - n)),
+    };
+    let more = percent.is_some_and(|n| n > 100);
+    let (bg, fg) = if more {
+        (p.amber, p.on_amber)
+    } else {
+        (p.mint, p.on_mint)
+    };
+    view()
+        .rounded(px(22.))
+        .p(px(18.))
+        .bg(rgb(bg))
+        .gap(px(6.))
+        .child(label(t!("compression-ratio"), 14., 550, fg))
+        .child(label(value, 32., 670, fg).letter_spacing(px(-0.5)))
+        .child(
+            view()
+                .h(px(8.))
+                .rounded_full()
+                .my(px(3.))
+                .bg(rgba((fg << 8) | 32))
+                .child(
+                    view()
+                        .h_full()
+                        .w(relative(percent.unwrap_or_default().min(100) as f32 / 100.))
+                        .rounded_full()
+                        .bg(rgb(fg)),
+                ),
+        )
+        .child(label(note, 13., 500, fg))
+}
+
+fn summary(p: Palette, a: &LoadedArchive) -> View {
+    let volumes = if a.source_complete {
+        a.volume_count.to_string()
+    } else {
+        format!("{} / {}", a.loaded_volume_count, a.volume_count)
+    };
+    card(p, 28.)
+        .p(px(20.))
+        .gap(px(14.))
+        .child(
+            row()
+                .gap(px(10.))
+                .child(icon(I::Info, 23., p.accent_text))
+                .child(label(t!("archive-overview"), 19., 620, p.ink)),
+        )
+        .child(ratio(
+            p,
+            a.source_complete.then_some(a.source_size),
+            a.unpacked_size,
         ))
         .child(
             view()
-                .flex_1()
-                .min_w(px(0.))
-                .child(label(name, 13., 640, p.ink).truncate())
-                .child(label(subtitle, 11., 400, p.soft).truncate().mt(px(2.))),
-        );
-    let mut row_content = button(open_label, move || match &row {
-        Row::Folder(f) => navigate(ws, f.path.clone()),
-        Row::File(e) => ws.focused_entry.set(Some(e.id)),
-    })
-    .flex_1()
-    .min_w(px(0.))
-    .justify_start();
-    let first = human_size(original);
-    let second = packed_size(packed);
-    if phone {
-        let sizes =
-            view()
-                .flex_row()
-                .min_h(px(22.))
-                .child(view().flex_1().child(
-                    label(format!("{} {first}", t!("original")), 10., 400, p.muted).truncate(),
-                ))
-                .child(view().flex_1().child(
-                    label(format!("{} {second}", t!("packed")), 10., 400, p.muted).truncate(),
-                ));
-        let mut second_col = view().flex_1().min_w(px(0.));
-        if let Some(v) = volume_label {
-            second_col = second_col.child(pill(v, p, false));
-        }
-        row_content = row_content
-            .flex_col()
-            .items_stretch()
-            .py(px(5.))
-            .pr(px(39.))
-            .child(view().min_h(px(42.)).justify_center().child(name_cell))
-            .child(sizes)
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .min_h(px(38.))
-                    .gap(px(9.))
-                    .child(view().flex_1().min_w(px(0.)).child(pill(method, p, folder)))
-                    .child(second_col),
-            );
-    } else {
-        row_content = row_content
-            .min_h(px(61.))
-            .child(column(0).child(name_cell))
-            .child(column(1).child(label(first, 12., 400, p.muted)))
-            .child(column(2).child(label(second, 12., 400, p.muted)))
-            .child(column(3).child(pill(method, p, folder)));
-        let mut col = column(4);
-        if let Some(v) = volume_label {
-            col = col.child(pill(v, p, false));
-        }
-        row_content = row_content.child(col).child(view().w(px(34.)));
-    }
-    let mut line = view()
-        .flex_row()
-        .items_center()
-        .px(px(if w <= 420. {
-            10.
-        } else if phone {
-            12.
-        } else {
-            17.
-        }))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .hover(|s| s.bg(rgba(0x33ccbb0e)));
-    if active {
-        line = line.bg(rgba(0x33ccbb0e)).child(
-            view()
-                .absolute()
-                .top(px(0.))
-                .bottom(px(0.))
-                .left(px(0.))
-                .w(px(3.))
-                .bg(rgb(p.accent)),
-        );
-    }
-    line.child(checkbox(
-        ws,
-        p,
-        select_label,
-        ids,
-        selected,
-        if phone { 30. } else { 34. },
-    ))
-    .child(row_content)
+                .child(detail(p, "archive-size", human_size(a.source_size)))
+                .child(detail(p, "unpacked", human_size(a.unpacked_size)))
+                .child(detail(p, "files", a.entries.len().to_string()))
+                .child(detail(p, "volumes", volumes))
+                .child(detail(p, "chunks", a.chunk_count.to_string())),
+        )
+        .child(label(t!("browse-hint"), 13., 450, p.muted))
 }
 
-fn inspector(p: Palette, w: f32, e: Option<&EntryView>) -> View {
-    let phone = w <= 760.;
-    let mut panel = card(p, if phone { 20. } else { 24. })
-        .p(px(if phone { 18. } else { 21. }))
-        .overflow_hidden();
-    if w > 920. {
-        panel = panel.min_h(px(445.));
-    }
-    let Some(e) = e else {
-        return panel.child(
+fn inspector(ws: Workspace, p: Palette, e: &EntryView) -> View {
+    card(p, 28.)
+        .p(px(20.))
+        .gap(px(12.))
+        .child(
+            row()
+                .child(label(t!("file-details"), 19., 620, p.ink).flex_1())
+                .child(icon_button(p, t!("close-details"), I::X, move || {
+                    ws.focused_entry.set(None)
+                })),
+        )
+        .child(
+            row()
+                .gap(px(12.))
+                .child(file_emblem(p, icon_for_file(&e.name), 46.))
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .gap(px(2.))
+                        .child(label(e.name.clone(), 16., 600, p.ink).truncate())
+                        .child(label(folder_name(e), 13., 400, p.muted).truncate()),
+                ),
+        )
+        .child(ratio(p, e.packed_size, e.size))
+        .child(
             view()
-                .min_h(px(if w > 920. { 390. } else { 160. }))
-                .items_center()
-                .justify_center()
-                .child(icon(I::MousePointer, 28., p.soft))
-                .child(label(t!("select-entry"), 12., 700, p.body).mt(px(12.)))
-                .child(label(t!("details-hint"), 11., 400, p.soft).mt(px(3.))),
-        );
-    };
-    let eyebrow = label(t!("file-details"), 10., 800, p.soft).letter_spacing(px(1.8));
-    let glyph = icon_box(
-        icon_for_file(&e.name),
-        if phone { 52. } else { 61. },
-        28.,
-        if phone { 17. } else { 20. },
-        p.accent_text,
-        0x33ccbb1a,
-    )
-    .border_1()
-    .border_color(rgba(0x33ccbb1f));
-    let name = label(e.name.clone(), 15., 700, p.ink).truncate();
-    let folder = label(folder_name(e), 11., 400, p.soft)
-        .mt(px(3.))
-        .truncate();
-    let header = if phone {
-        view()
-            .flex_row()
-            .items_center()
-            .gap(px(12.))
-            .child(glyph)
-            .child(
-                view()
-                    .min_w(px(0.))
-                    .flex_1()
-                    .child(eyebrow)
-                    .child(name)
-                    .child(folder),
-            )
-    } else {
-        view()
-            .items_center()
-            .child(eyebrow)
-            .child(glyph.mt(px(16.)).mb(px(10.)))
-            .child(name)
-            .child(folder)
-    };
-    let ratio = e.packed_size.map(|n| ratio_percent(n, e.size));
-    let value = ratio.map_or_else(|| t!("pending-generation"), |n| format!("{n}%"));
-    let saved = ratio.map_or_else(
-        || t!("pending-generation"),
-        |n| t!("saved-space", percent = 100u64.saturating_sub(n)),
-    );
-    panel = panel.child(header).child(
-        view()
-            .p(px(14.))
-            .mt(px(21.))
-            .mb(px(15.))
-            .rounded(px(15.))
-            .border_1()
-            .border_color(rgb(p.line))
-            .bg(rgb(p.soft_bg))
-            .child(
-                view()
-                    .flex_row()
-                    .justify_between()
-                    .child(label(t!("compression-ratio"), 11., 400, p.muted))
-                    .child(label(value, 11., 700, p.accent_text)),
-            )
-            .child(
-                view()
-                    .h(px(6.))
-                    .rounded_full()
-                    .bg(rgb(p.control))
-                    .mt(px(9.))
-                    .mb(px(7.))
-                    .child(
-                        view()
-                            .w(relative(ratio.unwrap_or_default().min(100) as f32 / 100.))
-                            .h_full()
-                            .rounded_full()
-                            .bg(rgb(p.accent)),
-                    ),
-            )
-            .child(label(saved, 10., 400, p.soft)),
-    );
-    for (key, value) in [
-        ("original-size", human_size(e.size)),
-        ("packed-size", packed_size(e.packed_size)),
-        (
-            "compression-algorithm",
-            e.compression.to_string().to_uppercase(),
-        ),
-        ("chunks", e.chunks.to_string()),
-        ("volume", volume(e.volume)),
-    ] {
-        let mut item = view()
-            .flex_row()
-            .min_h(px(36.))
-            .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .border_b_1()
-            .border_color(rgb(p.line))
-            .child(label(t!(key), 11., 400, p.muted));
-        item = if key == "compression-algorithm" {
-            item.child(
-                view()
-                    .min_w(px(40.))
-                    .min_h(px(22.))
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8.))
-                    .bg(rgba(0x33ccbb14))
-                    .border_1()
-                    .border_color(rgba(0x33ccbb24))
-                    .child(label(value, 10., 750, p.accent_text)),
-            )
-        } else {
-            item.child(label(value, 11., 650, p.ink))
-        };
-        panel = panel.child(item);
-    }
-    panel.child(
-        view()
-            .mt(px(14.))
-            .p(px(11.))
-            .rounded(px(12.))
-            .bg(rgb(p.soft_bg))
-            .child(label(t!("archive-path"), 10., 400, p.soft).mb(px(5.)))
-            .child(label(e.path.clone(), 10., 400, p.body).font_family("monospace")),
-    )
+                .child(detail(p, "original-size", human_size(e.size)))
+                .child(detail(p, "packed-size", packed_size(e.packed_size)))
+                .child(detail(
+                    p,
+                    "compression-algorithm",
+                    e.compression.to_string().to_uppercase(),
+                ))
+                .child(detail(p, "chunks", e.chunks.to_string()))
+                .child(detail(p, "volume", volume(e.volume))),
+        )
+        .child(
+            view()
+                .p(px(12.))
+                .rounded(px(16.))
+                .bg(rgb(p.soft_bg))
+                .gap(px(5.))
+                .child(label(t!("archive-path"), 13., 500, p.muted))
+                .child(label(e.path.clone(), 13., 450, p.ink).font_family("monospace")),
+        )
 }
 
 #[cfg(test)]

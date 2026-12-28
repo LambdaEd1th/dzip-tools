@@ -199,7 +199,23 @@ async function controls(browser, errors) {
         await p.mouse.click(8,8); // the backdrop, outside the panel
         await settings.waitFor({state:'hidden'});
 
+        await btn(p,'Light').click();
+        await btn(p,'Dark').waitFor();
+        assert.equal(await p.evaluate(() => localStorage.getItem('dzip-archive-theme')),'light');
+        await shot(p, 'desktop-home');
         await btn(p,'Create new archive').click();
+        await shot(p, 'desktop-create');
+        const advanced = btn(p, 'Advanced DZ parameters');
+        await advanced.click();
+        const parameters = p.getByRole('dialog',{name:'Advanced DZ parameters',exact:true});
+        const memory = input(parameters,'max_mem_usage');
+        const before = Number(await memory.inputValue());
+        await memory.press('ArrowUp');
+        assert.equal(Number(await memory.inputValue()),before+1);
+        await btn(parameters,'Reset defaults').click();
+        assert.equal(Number(await memory.inputValue()),before);
+        await p.keyboard.press('Escape');
+        await parameters.waitFor({state:'hidden'});
         const codecs = p.getByRole('radiogroup',{name:'Default algorithm for new files'});
         await radio(codecs,'DZ').press('ArrowRight');
         await codecs.getByRole('radio',{name:'Zlib',checked:true}).waitFor();
@@ -255,6 +271,7 @@ async function desktop(browser,errors) {
         const rename=input(p,'Rename local/added.txt');
         await rename.fill('renamed.txt');
         await rename.press('Tab'); // commit the rename on blur
+        await shot(p,'desktop-edit');
         // Select a non-default codec and put only the new entry on a second volume.
         await p.getByLabel(/^Set compression for local\/renamed\.txt/).click();
         await p.getByRole('option',{name:'Zlib',exact:true}).click();
@@ -310,12 +327,45 @@ async function desktop(browser,errors) {
     } finally {await context.close();}
 }
 
+async function virtualList(browser, errors) {
+    const context=await browser.newContext({locale:'en-US',viewport:{width:1160,height:760}});
+    const p=await context.newPage();
+    attachErrors(p,errors);
+    try {
+        await p.goto(url);
+        await btn(p,'Create new archive').click();
+        const entries=Array.from({length:80},(_,i)=>
+            file('row-'+String(i).padStart(3,'0')+'.txt',Buffer.from('file '+i)));
+        await drop(p,entries);
+        await input(p,'Rename row-000.txt').waitFor();
+        await download(p,'Create and save','long-list.dz');
+        const first=box(p,'Select row-000.txt');
+        const last=box(p,'Select row-079.txt');
+        await first.waitFor();
+        assert.equal(await last.count(),0,'offscreen rows are recycled');
+        await first.click();
+        // Scroll the list, not the page. NSH must rebind the recycled checkbox.
+        await first.hover();
+        await p.mouse.wheel(0,10000);
+        await last.click();
+        const [,zip]=await download(p,'Extract selected (2)','scrolled.zip');
+        assert.deepEqual(paths(zip).sort(),[entries[0].name,entries.at(-1).name]);
+        assert.deepEqual(bytes(zip,entries.at(-1).name),entries.at(-1).buffer);
+        await input(p,'Search archive contents').fill('row-001');
+        await btn(p,'row-001.txt').waitFor();
+        await btn(p,'Clear search').click();
+        assert.ok(await first.isChecked(),'search does not discard a recycled selection');
+    } finally { await context.close(); }
+}
+
 async function phone(browser,errors) {
     const context=await browser.newContext({locale:'zh-CN',colorScheme:'dark',viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const p=await context.newPage();
     attachErrors(p,errors);
     try {
         await p.goto(url);
+        await btn(p,'打开设置').waitFor();
+        await shot(p,'phone-home');
         await btn(p,'打开设置').tap();
         const settings = p.getByRole('dialog',{name:'设置',exact:true});
         for (const [name, href] of [
@@ -334,6 +384,13 @@ async function phone(browser,errors) {
         await btn(p,'local/empty.bin').click();
         await p.getByText('文件详情',{exact:true}).waitFor();
         await shot(p,'phone-file');
+        await btn(p,'关闭详情').tap();
+        await box(p,'选择 local/one.bin').tap();
+        await btn(p,/\(1\)/).waitFor();
+        await shot(p,'phone-selection');
+        await btn(p,'编辑归档').tap();
+        await input(p,'归档名称').waitFor();
+        await shot(p,'phone-edit');
     } catch(error) {
         fs.writeFileSync(path.join(out,'phone-failure.txt'),await p.locator('body').ariaSnapshot().catch(()=>''));
         throw error;
@@ -364,12 +421,13 @@ async function phone(browser,errors) {
         }
         if (all || checkControls) {
             await controls(browser, errors);
-            console.log('Passed: keyboard radio selection, modal dismissal order, focus restoration and backdrop clicks.');
+            console.log('Passed: quick theme switch, DZ step/reset, keyboard radio selection, modal dismissal order, focus restoration and backdrop clicks.');
         }
         if (all) {
             await desktop(browser,errors);
             await phone(browser,errors);
-            console.log('Passed: desktop/phone import, selection, search, extraction, edit/rebuild, split-volume reimport and new archive round trip.');
+            await virtualList(browser,errors);
+            console.log('Passed: desktop/phone import, virtualized selection, search, extraction, edit/rebuild, split-volume reimport and new archive round trip.');
         }
         assert.deepEqual(errors,[]);
     } finally {await browser.close();}

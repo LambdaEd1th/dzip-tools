@@ -26,7 +26,7 @@ Add the public crate directly from GitHub (it is not published on crates.io):
 
 ```toml
 [dependencies]
-dzip = { git = "https://github.com/LambdaEd1th/dzip-archive.git", tag = "v0.5.1" }
+dzip = { git = "https://github.com/LambdaEd1th/dzip-archive.git", tag = "v0.5.2" }
 ```
 
 Open, inspect, and extract an archive:
@@ -185,19 +185,26 @@ between native desktop builds and the browser. It can open and inspect archives,
 search and select entries, extract files, and create new archives with DZ, Zlib,
 Bzip, LZMA, copy, or zero-fill encoding.
 
+The Material 3 Expressive interface places Archive and Editor in the top bar
+on wide windows and in bottom navigation on smaller screens. The archive
+list renders visible rows on demand. Select entries with their checkboxes;
+opening a file displays its details without changing the selection. Use the
+theme shortcut for light/dark mode, or choose **Settings → Appearance mode →
+System** to follow the device.
+
 Start the desktop app from the workspace root. Linux builds require GTK 4.14 or newer and its development headers.
 
 ```bash
 cargo run -p dzip-gui --features desktop
 ```
 
-For the browser, install the [Native Shell CLI 0.7.1](https://github.com/longbridge/nsh/releases/tag/v0.7.1)
+For the browser, install the [Native Shell CLI 0.11.1](https://github.com/longbridge/nsh/releases/tag/v0.11.1)
 for your host and put its `nsh` binary on your PATH. The Web build also uses Clang,
 LLVM's archiver and the matching wasm-bindgen CLI.
 
 ```bash
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
 ```
 
 Build the Web app with its archive worker and serve it at `http://localhost:8080`.
@@ -223,6 +230,8 @@ The window, archive browser, editor, dialogs, icons, and responsive layout
 are authored in Rust under `crates/dzip-gui/src`. Both targets share those
 views; the Web build uses generated browser glue and a small worker bootstrap.
 No HTML/CSS copy of the application is needed for the desktop build.
+The illustrations and the [Material Symbols Rounded subset](crates/dzip-gui/Material-Symbols-LICENSE.txt)
+are bundled with the app; they do not require a font download or network access.
 
 **Desktop translations.** Edit a language's TOML file in the resource directory
 for your build, then quit and reopen the GUI. No rebuild or import is needed.
@@ -304,7 +313,7 @@ have passed its CI.
 
 This application workspace is distributed through GitHub Releases rather than
 crates.io. Application crates inherit the workspace version, and a release tag
-such as `v0.5.0` must match `dzip-cli` and the GUI manifest before the release workflow builds
+such as `v0.6.0` must match `dzip-cli` and the GUI manifest before the release workflow builds
 artifacts. The core library has its own version and release tags.
 
 ## Replacing a `.dz` file in an Android APK

@@ -12,7 +12,7 @@ description = "Native Shell desktop and Web archive manager for Dzip files"
 name = "Dzip Archive"
 identifier = "dev.lambdaedith.dzip"
 # The directory link preserves the bundle path while NSH reads the same files from locales/.
-resources = ["assets/locales/*.toml"]
+resources = ["assets/locales/*.toml", "Material-Symbols-LICENSE.txt"]
 category = "public.app-category.utilities"
 short_description = "A modern Dzip archive manager"
 long_description = "Open, inspect, extract, and create Dzip archives from one cross-platform interface."
@@ -20,7 +20,7 @@ long_description = "Open, inspect, extract, and create Dzip archives from one cr
 [package.metadata.bundle.bin.dzip-gui]
 name = "Dzip Archive"
 identifier = "dev.lambdaedith.dzip"
-resources = ["assets/locales/*.toml"]
+resources = ["assets/locales/*.toml", "Material-Symbols-LICENSE.txt"]
 category = "public.app-category.utilities"
 short_description = "A modern Dzip archive manager"
 long_description = "Open, inspect, extract, and create Dzip archives from one cross-platform interface."
@@ -31,8 +31,8 @@ path = "src/main.rs"
 
 [dependencies]
 base64 = "0.23"
-nsh-core = { version = "=0.7.1", features = ["svg"] }
-nsh-base = { version = "=0.7.1", default-features = false }
+nsh-core = { version = "=0.11.1", features = ["svg"] }
+nsh-base = { version = "=0.11.1", default-features = false }
 dzip.workspace = true
 dzip-workflow = { workspace = true, features = ["protocol"] }
 futures-channel = "0.3"
@@ -43,24 +43,24 @@ serde_bytes.workspace = true
 serde_json.workspace = true
 
 [build-dependencies]
-nsh-i18n = { version = "=0.7.1", features = ["build"] }
+nsh-i18n = { version = "=0.11.1", features = ["build"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-apple = { version = "=0.7.1", default-features = false }
-nsh-platform-macos = { version = "=0.7.1", default-features = false, features = ["svg"] }
+nsh-platform-apple = { version = "=0.11.1", default-features = false }
+nsh-platform-macos = { version = "=0.11.1", default-features = false, features = ["svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "=0.7.1", default-features = false, features = ["svg"] }
+nsh-platform-windows = { version = "=0.11.1", default-features = false, features = ["svg"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "=0.7.1", default-features = false, features = ["svg"] }
+nsh-platform-linux = { version = "=0.11.1", default-features = false, features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dzip-workflow = { workspace = true, features = ["parallel"] }
-nsh-engine = { version = "=0.7.1", default-features = false }
+nsh-engine = { version = "=0.11.1", default-features = false }
 url = "2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
