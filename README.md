@@ -313,7 +313,7 @@ have passed its CI.
 
 This application workspace is distributed through GitHub Releases rather than
 crates.io. Application crates inherit the workspace version, and a release tag
-such as `v0.6.0` must match `dzip-cli` and the GUI manifest before the release workflow builds
+such as `v0.6.1` must match `dzip-cli` and the GUI manifest before the release workflow builds
 artifacts. The core library has its own version and release tags.
 
 ## Replacing a `.dz` file in an Android APK
