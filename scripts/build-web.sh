@@ -6,8 +6,8 @@ app="$root/crates/dzip-gui"
 output="$root/target/nsh-web"
 bundle="$output/Dzip Archive"
 nsh="${NSH_CLI:-nsh}"
-if [[ "$("$nsh" --version)" != "nsh 0.7.1 "* ]]; then
-    echo "Dzip Archive requires Native Shell CLI 0.7.1." >&2
+if [[ "$("$nsh" --version)" != "nsh 0.11.1 "* ]]; then
+    echo "Dzip Archive requires Native Shell CLI 0.11.1." >&2
     exit 1
 fi
 
@@ -34,5 +34,6 @@ mkdir -p "$worker"
 cp "$app/web/dzip-worker.js" "$worker/"
 wasm-bindgen --target web --no-typescript --out-dir "$worker/pkg" \
     "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/dzip_gui_worker.wasm"
+cp "$app/Material-Symbols-LICENSE.txt" "$bundle/"
 touch "$bundle/.nojekyll"
 printf 'Web app: %s\n' "$bundle"

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 170">
+  <g transform="rotate(-18 105 120)">
+    <rect x="69" y="38" width="84" height="106" rx="15" fill="#20bd9e"/>
+    <path stroke="#005345" stroke-width="6" stroke-linecap="round" d="M85 62h31M85 75h51M85 88h42"/>
+  </g>
+  <g transform="rotate(17 180 117)">
+    <rect x="144" y="35" width="74" height="110" rx="14" fill="#ffb553"/>
+    <circle cx="198" cy="58" r="9" fill="#fff6c4"/>
+    <path fill="#ef7453" d="m146 92 23-26q6-7 11 0l13 18 8-9q3-4 7 0l10 14v25h-72Z"/>
+  </g>
+  <g transform="rotate(-4 144 79)">
+    <path fill="#7257ed" d="M101 25q0-13 13-13h48l26 26v94q0 13-13 13h-61q-13 0-13-13Z"/>
+    <path fill="#baadff" d="M162 12v17q0 9 9 9h17Z"/>
+    <path stroke="#fff" stroke-linecap="round" stroke-width="8" fill="none" d="M144 54v40m-20-20h40"/>
+  </g>
+  <path fill="#372598" d="M59 107h49q6 0 9 6 6 13 24 13t24-13q3-6 9-6h53q8 0 6 9l-6 25q-3 14-18 14H74q-15 0-18-14l-6-25q-2-9 9-9Z"/>
+  <path stroke="#fd855e" stroke-width="6" stroke-linecap="round" d="M44 29l9 14M33 47l11 4"/>
+  <path fill="#25c9a3" d="M239 12q2 22 22 23-20 2-22 24-2-22-22-24 20-1 22-23Z"/>
+  <circle cx="30" cy="123" r="5" fill="#a993ff"/>
+  <circle cx="258" cy="99" r="4" fill="#ffd354"/>
+</svg>

@@ -14,319 +14,246 @@ use nsh_core::prelude::*;
 
 mod settings;
 
-pub(crate) fn editor(ws: Workspace, p: Palette, w: f32) -> View {
-    let phone = w <= 760.;
-    let title_size = if phone {
-        28.
-    } else {
-        (w * 0.03).clamp(27., 40.)
-    };
+pub(crate) fn editor(ws: Workspace, p: Palette, w: f32, h: f32) -> View {
     let editing = ws.editor_mode.get().source_name().map(str::to_owned);
-    let title = editing
-        .as_ref()
-        .map_or_else(|| t!("create-title"), |n| t!("edit-title", name = n));
-    let size_action = |v: View| if phone { v.flex_1().px(px(10.)) } else { v };
-    let mut actions = row().gap(px(if w <= 420. { 6. } else { 9. }));
+    let narrow = w < 770.;
+    let mut actions = row().gap(px(8.));
     if editing.is_some() {
-        actions = actions.child(size_action(action(
-            t!("create-new-archive"),
-            I::PackagePlus,
+        let new = action(
             p,
-            false,
-            false,
+            Tone::Tonal,
+            t!("create-new-archive"),
+            I::Plus,
             move || ws.new_archive(),
-        )));
+        );
+        actions = actions.child(if narrow { new.flex_1().px(px(8.)) } else { new });
     }
+    let empty = move || ws.draft_files.with(Vec::is_empty);
     let save = action(
+        p,
+        Tone::Filled,
         t!(if editing.is_some() {
             "save-archive"
         } else {
             "create-and-save"
         }),
         I::PackageCheck,
-        p,
-        true,
-        false,
         move || ws.save(),
     )
-    .disabled(move || ws.draft_files.with(Vec::is_empty))
-    .opacity(move || {
-        if ws.draft_files.with(Vec::is_empty) {
-            0.4
-        } else {
-            1.0_f32
-        }
+    .disabled(empty)
+    .opacity(move || if empty() { 0.45_f32 } else { 1. });
+    actions = actions.child(if narrow {
+        save.flex_1().px(px(8.))
+    } else {
+        save
     });
-    let heading = (if phone {
-        view().flex_col().gap(px(16.))
+    let title = editing
+        .as_ref()
+        .map_or_else(|| t!("create-title"), |n| t!("edit-title", name = n));
+    let hint = t!(if editing.is_some() {
+        "edit-notice"
     } else {
-        row().items_end().gap(px(24.))
-    })
-    .mx(px(if phone { 2. } else { 9. }))
-    .mb(px(if phone { 20. } else { 25. }))
-    .child(
-        view()
-            .flex_col()
-            .min_w(px(0.))
-            .flex_grow(1.)
-            .child(
-                label(
-                    t!(if editing.is_some() {
-                        "edit-archive-mode"
-                    } else {
-                        "new-archive"
-                    }),
-                    10.,
-                    700,
-                    p.accent_text,
-                )
-                .letter_spacing(px(1.5)),
+        "create-description"
+    });
+    let intro = row()
+        .gap(px(14.))
+        .child(
+            emblem(
+                I::EditDoc,
+                if narrow { 48. } else { 60. },
+                p.on_mint,
+                p.mint,
             )
-            .child(
-                label(title, title_size, 760, p.ink)
-                    .letter_spacing(px(-0.045 * title_size))
-                    .line_height(px(1.05 * title_size))
-                    .mt(px(if phone { 6. } else { 7. })),
-            )
-            .child(
-                label(
-                    t!(if editing.is_some() {
-                        "edit-description"
-                    } else {
-                        "create-description"
-                    }),
-                    12.,
-                    400,
-                    p.muted,
-                )
-                .line_height(px(18.6))
-                .mt(px(4.)),
-            ),
-    )
-    .child(actions.child(size_action(save)));
-    let mut page = view().flex_col().min_w(px(0.)).w_full().child(heading);
-    if let Some(n) = editing {
-        page = page.child(
-            row()
-                .gap(px(12.))
-                .p(px(13.))
-                .mb(px(14.))
-                .bg(rgba(0x33ccbb12))
-                .rounded(px(17.))
-                .border_1()
-                .border_color(rgba(0x33ccbb4d))
-                .child(badge(I::Pencil, p))
-                .child(pair(t!("editing-source", name = n), t!("edit-notice"), p)),
-        );
-    }
-    let side = settings::settings(ws, p, w);
-    let panels = if w > 920. {
-        view()
-            .flex_row()
-            .items_start()
-            .gap(px(14.))
-            .child(
-                view()
-                    .min_w(px(0.))
-                    .flex_1()
-                    .child(draft_panel(ws, p, phone)),
-            )
-            .child(
-                side.w(px(if w <= 1100. { 244. } else { 272. }))
-                    .flex_shrink_0(),
-            )
-    } else {
-        view()
-            .flex_col()
-            .gap(px(14.))
-            .child(draft_panel(ws, p, phone))
-            .child(side)
-    };
-    page.child(panels)
-}
-
-fn row() -> View {
-    view().flex_row().items_center().min_w(px(0.))
-}
-fn field(p: Palette) -> View {
-    row()
-        .rounded(px(12.))
-        .border_1()
-        .border_color(rgb(p.line))
-        .bg(rgb(p.soft_bg))
-}
-fn badge(i: I, p: Palette) -> View {
-    view()
-        .w(px(38.))
-        .h(px(38.))
-        .flex_shrink_0()
-        .rounded(px(13.))
-        .items_center()
-        .justify_center()
-        .bg(rgba(0x33ccbb1a))
-        .child(icon(i, 18., p.accent_text))
-}
-fn pair(a: String, b: String, p: Palette) -> View {
-    view()
-        .flex_1()
-        .min_w(px(0.))
-        .flex_col()
-        .gap(px(2.))
-        .child(label(a, 13., 700, p.ink))
-        .child(label(b, 11., 400, p.soft))
-}
-fn action(
-    s: String,
-    i: I,
-    p: Palette,
-    primary: bool,
-    compact: bool,
-    go: impl Fn() + 'static,
-) -> View {
-    let color = if primary { 0xffffff } else { p.body };
-    let v = button(s.clone(), go)
-        .h(px(if compact { 38. } else { 48. }))
-        .gap(px(8.))
-        .px(px(if compact { 12. } else { 20. }))
-        .rounded(px(if compact { 12. } else { 16. }))
-        .bg(rgb(if primary { p.accent } else { p.soft_bg }))
-        .border_1()
-        .border_color(rgb(if primary { p.accent } else { p.line }))
-        .child(icon(i, if compact { 15. } else { 18. }, color))
-        .child(label(s, if compact { 11. } else { 13. }, 700, color));
-    if primary {
-        v.bg_linear_to_br()
-            .gradient_from(rgb(0x53d9cb))
-            .gradient_to(rgb(0x27b9a9))
-    } else {
-        v
-    }
-}
-fn small_icon(s: String, i: I, p: Palette, go: impl Fn() + 'static) -> View {
-    button(s, go)
-        .w(px(32.))
-        .h(px(32.))
-        .rounded(px(10.))
-        .child(icon(i, 15., p.muted))
-}
-fn draft_panel(ws: Workspace, p: Palette, phone: bool) -> View {
-    let mut actions = row().gap(px(8.));
-    if phone {
-        actions = actions
-            .child(
-                small_icon(t!("add-files"), I::Plus, p, move || ws.add_files())
-                    .bg(rgb(p.soft_bg))
-                    .border_1()
-                    .border_color(rgb(p.line)),
-            )
-            .child(
-                small_icon(t!("add-folder"), I::FolderPlus, p, move || ws.add_folder())
-                    .bg(rgb(p.soft_bg))
-                    .border_1()
-                    .border_color(rgb(p.line)),
-            );
-    } else {
-        actions = actions
-            .child(when(
-                move || !ws.draft_files.with(Vec::is_empty),
-                move || {
-                    small_icon(t!("clear"), I::Trash, p, move || ws.clear_draft())
-                        .w(px(58.))
-                        .gap(px(6.))
-                        .px(px(7.))
-                        .child(label(t!("clear"), 11., 400, p.muted))
-                },
-            ))
-            .child(action(
-                t!("add-files"),
-                I::Plus,
-                p,
-                false,
-                true,
-                move || ws.add_files(),
-            ))
-            .child(action(
-                t!("add-folder"),
-                I::FolderPlus,
-                p,
-                false,
-                true,
-                move || ws.add_folder(),
-            ));
-    }
-    let head = row()
-        .px(px(if phone { 14. } else { 18. }))
-        .min_h(px(if phone { 67. } else { 76. }))
-        .gap(px(11.))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .child(badge(I::Files, p))
+            .rounded(px(if narrow { 17. } else { 21. })),
+        )
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.))
-                .child(label(t!("draft-files"), 13., 700, p.ink))
-                .child(dynamic(move || {
-                    ws.draft_files.with(|files| {
-                        label(
-                            t!(
-                                "draft-summary",
-                                count = files.len(),
-                                size = human_size(files.iter().map(|f| f.bytes.len() as u64).sum()),
-                            ),
-                            11.,
-                            400,
-                            p.soft,
-                        )
-                    })
-                })),
+                .gap(px(2.))
+                .child(
+                    label(title, if narrow { 24. } else { 32. }, 650, p.ink)
+                        .letter_spacing(px(-0.6))
+                        .truncate(),
+                )
+                .child(label(hint, if narrow { 13. } else { 14. }, 450, p.muted)),
+        );
+    let header = if narrow {
+        view().child(intro)
+    } else {
+        row().child(intro.flex_1())
+    }
+    .gap(px(14.))
+    .px(px(if narrow { 2. } else { 8. }))
+    .py(px(6.))
+    .flex_shrink_0()
+    .child(actions);
+    let page = view().min_w(px(0.)).gap(px(14.)).child(header);
+    if w >= 960. {
+        let width = (w * 0.31).clamp(336., 406.);
+        page.h(px(h.max(490.))).child(
+            view()
+                .flex_row()
+                .flex_1()
+                .min_h(px(0.))
+                .gap(px(16.))
+                .child(
+                    draft_panel(ws, p, w - width - 16., true)
+                        .flex_1()
+                        .min_h(px(0.)),
+                )
+                .child(
+                    card(p, 28.)
+                        .w(px(width))
+                        .flex_shrink_0()
+                        .overflow_hidden()
+                        .child(
+                            scroll()
+                                .flex_1()
+                                .min_h(px(0.))
+                                .child(settings::settings(ws, p, width)),
+                        ),
+                ),
         )
-        .child(actions);
-    card(p, if phone { 19. } else { 24. })
+    } else {
+        page.child(draft_panel(ws, p, w, false))
+            .child(settings::settings(ws, p, w))
+            .pb(px(12.))
+    }
+}
+
+fn field(p: Palette) -> View {
+    row()
+        .rounded(px(14.))
+        .bg(rgb(p.soft_bg))
+        .hover(move |s| s.bg(rgb(p.control)))
+        .focus_within(move |s| s.outline(px(2.)).outline_color(rgb(p.accent)))
+}
+
+fn pair(a: String, b: String, p: Palette) -> View {
+    view()
+        .flex_1()
+        .min_w(px(0.))
+        .gap(px(3.))
+        .child(label(a, 15., 600, p.ink).truncate())
+        .child(label(b, 13., 400, p.muted))
+}
+
+fn remove(p: Palette, title: String, go: impl Fn() + 'static) -> View {
+    button(title, go)
+        .w(px(44.))
+        .h(px(44.))
+        .rounded(px(22.))
+        .flex_shrink_0()
+        .hover(move |s| s.bg(rgba((p.danger << 8) | 20)))
+        .child(icon(I::Trash, 21., p.danger))
+}
+
+fn draft_panel(ws: Workspace, p: Palette, w: f32, split: bool) -> View {
+    let compact = w < 670.;
+    let empty = move || ws.draft_files.with(Vec::is_empty);
+    let heading = view()
+        .min_w(px(0.))
+        .child(label(t!("draft-files"), 20., 620, p.ink).letter_spacing(px(-0.35)))
+        .child(dynamic(move || {
+            ws.draft_files.with(|files| {
+                label(
+                    t!(
+                        "draft-summary",
+                        count = files.len(),
+                        size = human_size(files.iter().map(|f| f.bytes.len() as u64).sum())
+                    ),
+                    13.,
+                    450,
+                    p.muted,
+                )
+            })
+        }));
+    let files = action(p, Tone::Tonal, t!("add-files"), I::Plus, move || {
+        ws.add_files()
+    });
+    let folder = action(p, Tone::Quiet, t!("add-folder"), I::FolderPlus, move || {
+        ws.add_folder()
+    });
+    let mut intro = row().child(heading.flex_1()).child(when(
+        move || !empty(),
+        move || remove(p, t!("clear"), move || ws.clear_draft()),
+    ));
+    let mut actions = row().gap(px(8.));
+    if compact {
+        actions = actions
+            .child(files.flex_1().px(px(8.)))
+            .child(folder.flex_1().px(px(8.)));
+    } else {
+        intro = intro.flex_1();
+        actions = actions.child(files).child(folder);
+    }
+    let pad = if compact { 14. } else { 20. };
+    let head = if compact { view() } else { row() };
+    card(p, if compact { 22. } else { 28. })
         .overflow_hidden()
-        .flex_col()
-        .child(head)
+        .child(
+            head.p(px(pad))
+                .gap(px(12.))
+                .flex_shrink_0()
+                .child(intro)
+                .child(actions),
+        )
+        .child(when(empty, move || {
+            let width = if compact { 180. } else { 260. };
+            let drop = button(t!("drop-files"), move || ws.add_files())
+                .flex_col()
+                .mx(px(pad))
+                .mb(px(pad))
+                .p(px(16.))
+                .rounded(px(24.))
+                .bg(rgb(p.soft_bg))
+                .hover(move |s| s.bg(rgb(p.tonal)))
+                .child(crate::icons::artwork(
+                    include_str!("../icons/draft.svg"),
+                    width,
+                    width * 170. / 288.,
+                ))
+                .child(
+                    label(
+                        t!("drop-files"),
+                        if compact { 19. } else { 23. },
+                        620,
+                        p.ink,
+                    )
+                    .mt(px(16.))
+                    .text_center(),
+                )
+                .child(
+                    label(t!("drop-files-hint"), 14., 450, p.muted)
+                        .mt(px(6.))
+                        .text_center(),
+                );
+            if split {
+                drop.flex_1().min_h(px(260.))
+            } else {
+                drop.min_h(px(244.))
+            }
+        }))
         .child(when(
-            move || ws.draft_files.with(Vec::is_empty),
+            move || !empty(),
             move || {
-                button(t!("drop-files"), move || ws.add_files())
-                    .flex_col()
-                    .m(px(if phone { 12. } else { 18. }))
-                    .min_h(px(if phone { 350. } else { 480. }))
-                    .rounded(px(21.))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(rgba(0x33ccbb69))
-                    .bg_linear_to_br()
-                    .gradient_from(rgba(0x33ccbb0d))
-                    .gradient_to(rgba(0x33ccbb00))
-                    .child(
-                        view()
-                            .w(px(66.))
-                            .h(px(66.))
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(22.))
-                            .bg(rgba(0x33ccbb1f))
-                            .mb(px(15.))
-                            .child(icon(I::CloudUpload, 31., p.accent_text)),
-                    )
-                    .child(label(t!("drop-files"), 14., 700, p.ink))
-                    .child(label(t!("drop-files-hint"), 11., 400, p.muted).mt(px(5.)))
-                    .child(
-                        label(t!("privacy-hint"), 10., 400, p.soft)
-                            .text_center()
-                            .mt(px(17.))
-                            .px(px(10.)),
-                    )
+                let table = draft_table(ws, p, compact);
+                if split {
+                    view()
+                        .flex_1()
+                        .min_h(px(0.))
+                        .child(scroll().flex_1().min_h(px(0.)).child(table))
+                } else {
+                    view()
+                        .max_h(px(460.))
+                        .child(scroll().min_h(px(0.)).child(table))
+                }
             },
         ))
-        .child(when(
-            move || !ws.draft_files.with(Vec::is_empty),
-            move || draft_table(ws, p, phone),
-        ))
 }
-fn draft_table(ws: Workspace, p: Palette, phone: bool) -> View {
+
+fn draft_table(ws: Workspace, p: Palette, compact: bool) -> View {
     let listing = computed(move || {
         ws.draft_files
             .with(|files| browser::build_draft_browser_listing(files, &ws.draft_path.get()))
@@ -334,191 +261,114 @@ fn draft_table(ws: Workspace, p: Palette, phone: bool) -> View {
     let crumbs = dynamic(move || {
         let path = ws.draft_path.get();
         let parent = browser::parent_browser_directory(&path);
-        let mut v = row()
-            .gap(px(6.))
-            .flex_wrap()
-            .px(px(16.))
-            .py(px(7.))
-            .border_b_1()
-            .border_color(rgb(p.line))
-            .child(
-                small_icon(t!("go-parent-folder"), I::ArrowLeft, p, move || {
-                    ws.draft_path.set(parent.clone())
-                })
-                .disabled(path.is_empty())
-                .opacity(if path.is_empty() { 0.4 } else { 1. }),
-            )
-            .child(
-                button(t!("root"), move || ws.draft_path.set(String::new()))
-                    .h(px(30.))
-                    .px(px(8.))
-                    .gap(px(5.))
-                    .rounded(px(8.))
-                    .bg(rgba(0x33ccbb16))
-                    .child(icon(I::Home, 13., p.accent_text))
-                    .child(label(t!("root"), 11., 650, p.accent_text)),
-            );
+        let mut trail = row().gap(px(4.)).px(px(16.)).pb(px(8.));
+        if !path.is_empty() {
+            trail = trail.child(icon_button(p, t!("go-parent-folder"), I::Back, move || {
+                ws.draft_path.set(parent.clone())
+            }));
+        }
+        trail = trail.child(
+            button(t!("root"), move || ws.draft_path.set(String::new()))
+                .h(px(40.))
+                .px(px(8.))
+                .gap(px(6.))
+                .rounded_full()
+                .hover(move |s| s.bg(rgb(p.soft_bg)))
+                .child(icon(I::Home, 18., p.accent_text))
+                .child(label(t!("root"), 14., 600, p.accent_text)),
+        );
         for c in browser::browser_breadcrumbs(&path) {
-            v = v.child(icon(I::ChevronRight, 11., p.soft)).child(
+            trail = trail.child(icon(I::ChevronRight, 18., p.muted)).child(
                 button(c.name.clone(), move || ws.draft_path.set(c.path.clone()))
-                    .child(label(c.name, 11., 650, p.body)),
+                    .px(px(8.))
+                    .h(px(40.))
+                    .rounded_full()
+                    .hover(move |s| s.bg(rgb(p.soft_bg)))
+                    .child(label(c.name, 14., 550, p.body)),
             );
         }
-        v
+        scroll()
+            .horizontal()
+            .scrollbar(false)
+            .h(px(52.))
+            .label(t!("archive-path"))
+            .child(trail)
     });
     let mut cols = row()
-        .px(px(if phone { 22. } else { 17. }))
-        .pl(px(if phone { 46. } else { 52. }))
-        .min_h(px(40.))
+        .px(px(16.))
+        .min_h(px(44.))
         .bg(rgb(p.soft_bg))
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .child(label(t!("name").to_uppercase(), 10., 700, p.soft).flex_1());
-    if !phone {
-        for (k, w) in [
-            ("original-size", 77.),
-            ("packed-size", 77.),
-            ("algorithm", 99.),
-            ("volume", 99.),
-        ] {
-            cols = cols.child(
-                view()
-                    .w(px(w))
-                    .pr(px(10.))
-                    .child(label(t!(k).to_uppercase(), 10., 700, p.soft).letter_spacing(px(0.6))),
-            );
+        .child(label(t!("name"), 13., 600, p.muted).flex_1());
+    if !compact {
+        for (k, width) in [("algorithm", 134.), ("volume", 150.)] {
+            cols = cols.child(label(t!(k), 13., 600, p.muted).w(px(width)));
         }
-        cols = cols.child(view().w(px(32.)));
+        cols = cols.child(view().w(px(44.)));
     }
     view()
-        .flex_col()
         .child(crumbs)
         .child(cols)
         .child(each(
             move || listing.with(|l| l.0.clone()),
             |f| f.path.clone(),
-            move |f, _| dynamic(move || folder_row(ws, p, f.get(), phone)),
+            move |f, _| dynamic(move || folder_row(ws, p, f.get())),
         ))
         .child(each(
             move || listing.with(|l| l.1.clone()),
             |f| f.id,
-            move |f, _| file_row(ws, p, f, phone),
+            move |f, _| file_row(ws, p, f, compact),
         ))
         .child(when(
             move || listing.with(|l| l.0.is_empty() && l.1.is_empty()),
             move || {
-                view()
+                row()
                     .p(px(18.))
                     .child(pair(t!("empty-folder"), t!("empty-folder-hint"), p))
             },
         ))
-        .child(
-            row()
-                .p(px(14.))
-                .bg(rgb(p.soft_bg))
-                .justify_between()
-                .child(dynamic(move || {
-                    listing.with(|l| {
-                        label(
-                            t!("directory-summary", folders = l.0.len(), files = l.1.len(),),
-                            11.,
-                            400,
-                            p.soft,
-                        )
-                    })
-                }))
-                .children((!phone).then(|| label(t!("draft-browse-hint"), 11., 400, p.soft))),
-        )
+        .child(dynamic(move || {
+            listing.with(|l| {
+                label(
+                    t!("directory-summary", folders = l.0.len(), files = l.1.len()),
+                    13.,
+                    400,
+                    p.muted,
+                )
+                .p(px(16.))
+            })
+        }))
 }
-fn size_cells(p: Palette, size: u64, phone: bool) -> View {
-    row()
-        .child(
-            label(
-                if phone {
-                    format!("{} {}", t!("original"), human_size(size))
-                } else {
-                    human_size(size)
-                },
-                if phone { 10. } else { 12. },
-                400,
-                p.muted,
-            )
-            .w(px(if phone { 130. } else { 77. })),
-        )
-        .child(
-            label(
-                if phone {
-                    format!("{} {}", t!("packed"), t!("pending-generation"))
-                } else {
-                    t!("pending-generation")
-                },
-                if phone { 10. } else { 12. },
-                400,
-                p.soft,
-            )
-            .w(px(if phone { 130. } else { 77. })),
-        )
-}
-fn table_row(phone: bool) -> View {
-    (if phone {
-        view().flex_col().gap(px(6.))
-    } else {
-        row().gap(px(0.))
-    })
-    .min_w(px(0.))
-    .pl(px(if phone { 40. } else { 52. }))
-    .pr(px(16.))
-    .py(px(9.))
-    .min_h(px(62.))
-    .border_b_1()
-}
-fn folder_row(ws: Workspace, p: Palette, f: browser::FolderView, phone: bool) -> View {
+
+fn folder_row(ws: Workspace, p: Palette, f: browser::FolderView) -> View {
     let path = f.path.clone();
     let open = t!("open-folder", name = f.name);
-    let remove = t!("remove-folder-label", path = f.path);
-    let mut name = button(open, move || ws.draft_path.set(path.clone()))
-        .justify_start()
+    let label = t!("remove-folder-label", path = f.path);
+    let count = t!(
+        "draft-summary",
+        count = f.file_count,
+        size = human_size(f.size)
+    );
+    row()
+        .px(px(16.))
         .gap(px(10.))
-        .min_w(px(0.))
+        .border_b_1()
+        .border_color(rgb(p.line))
         .child(
-            view()
-                .h(px(35.))
-                .w(px(35.))
-                .rounded(px(11.))
-                .items_center()
-                .justify_center()
-                .bg(rgba(0xf7b94b21))
-                .child(icon(I::Folder, 17., p.amber)),
+            button(open, move || ws.draft_path.set(path.clone()))
+                .flex_1()
+                .min_h(px(72.))
+                .justify_start()
+                .gap(px(12.))
+                .child(file_emblem(p, I::Folder, 40.))
+                .child(pair(f.name, count, p))
+                .child(icon(I::ChevronRight, 20., p.muted)),
         )
-        .child(pair(
-            f.name,
-            t!("folder-file-count", count = f.file_count),
-            p,
-        ));
-    if !phone {
-        name = name.flex_1();
-    }
-    let tail = row()
-        .gap(px(4.))
-        .justify_between()
-        .child(
-            label(t!("folder"), 11., 650, p.amber)
-                .w(px(90.))
-                .p(px(8.))
-                .rounded(px(8.))
-                .bg(rgba(0xf7b94b11)),
-        )
-        .children((!phone).then(|| view().w(px(94.))))
-        .child(small_icon(remove, I::X, p, move || {
+        .child(remove(p, label, move || {
             ws.draft_files
                 .update(|files| browser::remove_draft_folder(files, &f.path))
-        }));
-    table_row(phone)
-        .border_color(rgb(p.line))
-        .child(name)
-        .child(size_cells(p, f.size, phone))
-        .child(tail)
+        }))
 }
+
 fn update_file(ws: Workspace, id: u64, f: impl FnOnce(&mut DraftFile)) {
     ws.draft_files.update(|files| {
         if let Some(file) = files.iter_mut().find(|file| file.id == id) {
@@ -526,7 +376,7 @@ fn update_file(ws: Workspace, id: u64, f: impl FnOnce(&mut DraftFile)) {
         }
     });
 }
-fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, phone: bool) -> View {
+fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, compact: bool) -> View {
     let f = file.get_untracked();
     let id = f.id;
     let name = signal(browser::draft_file_name(&f.path).to_owned());
@@ -543,50 +393,46 @@ fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, phone: bool)
             });
         }
     };
-    let location = f
-        .path
-        .rsplit_once('/')
-        .map(|(p, _)| p.to_owned())
-        .unwrap_or_else(|| t!("root"));
-    let mut title = row()
+
+    let title = row()
         .gap(px(10.))
-        .child(
-            view()
-                .h(px(35.))
-                .w(px(35.))
-                .rounded(px(11.))
-                .items_center()
-                .justify_center()
-                .bg(rgba(0x33ccbb19))
-                .child(dynamic(move || {
-                    file.with(|f| icon(icon_for_file(&f.path), 17., p.accent_text))
-                })),
-        )
+        .flex_1()
+        .child(dynamic(move || {
+            file.with(|f| file_emblem(p, icon_for_file(&f.path), 40.))
+        }))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.))
+                .gap(px(3.))
                 .child(
-                    input()
-                        .label(move || {
-                            file.with(|f| {
-                                SharedString::from(t!("rename-archive-entry-label", path = f.path))
-                            })
-                        })
-                        .value(move || name.get())
-                        .text_size(px(13.))
-                        .text_color(rgb(p.ink))
-                        .h(px(24.))
-                        .w_full()
-                        .on_change(move |value: &str| name.set(value.to_owned()))
-                        .on_blur(commit)
-                        .on_submit(move |_: &str| commit()),
+                    field(p)
+                        .px(px(10.))
+                        .gap(px(5.))
+                        .child(
+                            input()
+                                .label(move || {
+                                    file.with(|f| {
+                                        SharedString::from(t!(
+                                            "rename-archive-entry-label",
+                                            path = f.path
+                                        ))
+                                    })
+                                })
+                                .value(move || name.get())
+                                .text_size(px(14.))
+                                .text_color(rgb(p.ink))
+                                .h(px(40.))
+                                .min_w(px(0.))
+                                .flex_1()
+                                .on_change(move |value: &str| name.set(value.to_owned()))
+                                .on_blur(commit)
+                                .on_submit(move |_: &str| commit()),
+                        )
+                        .child(icon(I::Pencil, 15., p.muted)),
                 )
-                .child(label(location, 11., 400, p.soft).truncate()),
+                .child(label(human_size(f.bytes.len() as u64), 13., 400, p.muted).ml(px(8.))),
         );
-    if !phone {
-        title = title.flex_1();
-    }
     let volume = move |v: u16| {
         if v == 0 {
             t!("main-volume")
@@ -608,7 +454,7 @@ fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, phone: bool)
                 .map(|m| SelectItem::new(method_key(m), t!(method_key(m))))
                 .collect(),
             p,
-            34.,
+            true,
             move |v| {
                 if let Some(method) = CompressionChoice::ALL
                     .into_iter()
@@ -641,7 +487,7 @@ fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, phone: bool)
             f.volume.to_string(),
             options,
             p,
-            34.,
+            true,
             move |v| {
                 if let Ok(vol) = v.parse() {
                     update_file(ws, id, |f| f.replace_volume(vol));
@@ -649,27 +495,36 @@ fn file_row(ws: Workspace, p: Palette, file: ReadSignal<DraftFile>, phone: bool)
             },
         )
     });
-    let options = row()
-        .gap(px(5.))
-        .child(
-            view()
-                .w(px(if phone { 110. } else { 92. }))
-                .child(compression),
+
+    let delete = dynamic(move || {
+        remove(
+            p,
+            file.with(|f| t!("remove-file-label", path = f.path)),
+            move || ws.draft_files.update(|files| files.retain(|f| f.id != id)),
         )
-        .child(view().w(px(if phone { 116. } else { 92. })).child(volumes))
-        .child(dynamic(move || {
-            small_icon(
-                file.with(|f| t!("remove-file-label", path = f.path)),
-                I::X,
-                p,
-                move || ws.draft_files.update(|files| files.retain(|f| f.id != id)),
+    });
+    let line = if compact {
+        view()
+            .gap(px(8.))
+            .child(row().gap(px(4.)).child(title).child(delete))
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(view().flex_1().min_w(px(0.)).child(compression))
+                    .child(view().flex_1().min_w(px(0.)).child(volumes)),
             )
-        }));
-    table_row(phone)
+    } else {
+        row()
+            .gap(px(8.))
+            .child(title)
+            .child(view().w(px(126.)).child(compression))
+            .child(view().w(px(142.)).child(volumes))
+            .child(delete)
+    };
+    line.px(px(16.))
+        .py(px(12.))
+        .border_b_1()
         .border_color(rgb(p.line))
-        .child(title)
-        .child(size_cells(p, f.bytes.len() as u64, phone))
-        .child(options)
 }
 fn method_key(m: CompressionChoice) -> &'static str {
     match m {
@@ -687,43 +542,22 @@ fn choice(
     value: String,
     items: Vec<SelectItem>,
     p: Palette,
-    h: f32,
+    compact: bool,
     change: impl Fn(&str) + 'static,
 ) -> View {
-    let compact = h == 34.;
     let expanded = signal(false);
-    let trigger = (if compact {
-        row()
-            .rounded(px(9.))
-            .border_1()
-            .border_color(rgba(0x33ccbb4d))
-            .bg(rgba(0x33ccbb12))
-    } else {
-        field(p)
-    })
-    .w_full()
-    .h(px(h))
-    .px(px(9.))
-    .gap(px(4.))
-    .cursor(Cursor::Pointer)
-    .child(
-        label(
-            title,
-            12.,
-            650,
-            if compact { p.accent_text } else { p.body },
-        )
-        .flex_1()
-        .line_height(px(14.)),
-    )
-    .child(
-        icon(
-            I::ChevronDown,
-            if compact { 11. } else { 14. },
-            if compact { p.accent_text } else { p.muted },
-        )
-        .rotate(move || deg(if expanded.get() { 180. } else { 0. })),
-    );
+    let trigger = field(p)
+        .w_full()
+        .min_h(px(if compact { 44. } else { 50. }))
+        .px(px(12.))
+        .py(px(6.))
+        .gap(px(4.))
+        .cursor(Cursor::Pointer)
+        .child(label(title, 14., 550, p.body).flex_1())
+        .child(
+            icon(I::ChevronDown, 19., p.muted)
+                .rotate(move || deg(if expanded.get() { 180. } else { 0. })),
+        );
     let selected = value.clone();
     view().min_w(px(0.)).child(
         nsh_base::select()
@@ -732,18 +566,11 @@ fn choice(
             .items(items)
             .cover(false)
             .offset(px(4.))
-            .popup_style(move |s| {
-                s.rounded(px(14.))
-                    .border_1()
-                    .border_color(rgb(p.line).alpha(0.55))
-                    .bg(rgb(p.surface_solid).alpha(0.88))
-                    .backdrop_blur(px(22.))
-                    .shadow_lg()
-            })
+            .popup_style(move |s| s.rounded(px(14.)).bg(rgb(p.surface_solid)).shadow_lg())
             .list_style(|s| s.p(px(5.)).max_h(px(260.)))
-            .item_class("rounded-[9px] focus:bg-[#33ccbb13] selected:bg-[#33ccbb21]")
+            .item_class("rounded-[9px] focus:bg-[#8771ef24] selected:bg-[#8771ef26]")
             .item_style(|s| {
-                s.min_h(px(34.))
+                s.min_h(px(42.))
                     .px(px(6.))
                     .justify_center()
                     .cursor(Cursor::Pointer)
@@ -756,16 +583,16 @@ fn choice(
                         view()
                             .w(px(15.))
                             .flex_shrink_0()
-                            .children(active.then(|| icon(I::Check, 12., p.accent_text))),
+                            .children(active.then(|| icon(I::Check, 16., p.accent_text))),
                     )
                     .child(
                         label(
                             i.title.clone(),
-                            12.,
-                            650,
+                            14.,
+                            550,
                             if active { p.accent_text } else { p.muted },
                         )
-                        .line_height(px(14.))
+                        .line_height(px(18.))
                         .flex_1(),
                     )
             })

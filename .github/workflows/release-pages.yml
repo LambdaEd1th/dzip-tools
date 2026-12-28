@@ -126,7 +126,7 @@ jobs:
           mkdir "$PACKAGE_DIR"
           ditto "$APP_PATH" "$PACKAGE_DIR/$(basename "$APP_PATH")"
           cp "target/release/${{ matrix.cli_binary }}" "$PACKAGE_DIR/"
-          cp README.md LICENSE "$PACKAGE_DIR/"
+          cp README.md LICENSE crates/dzip-gui/Material-Symbols-LICENSE.txt "$PACKAGE_DIR/"
           ditto -c -k --sequesterRsrc --keepParent "$PACKAGE_DIR" "$PACKAGE_DIR.zip"
 
       - name: Build Debian package
@@ -150,7 +150,7 @@ jobs:
           cp "$DEB_PATH" "$PACKAGE_DIR/dzip-archive-${{ github.ref_name }}.deb"
           cp "target/release/${{ matrix.gui_binary }}" "target/release/${{ matrix.cli_binary }}" "$PACKAGE_DIR/"
           cp -R crates/dzip-gui/locales "$PACKAGE_DIR/assets/locales"
-          cp README.md LICENSE "$PACKAGE_DIR/"
+          cp README.md LICENSE crates/dzip-gui/Material-Symbols-LICENSE.txt "$PACKAGE_DIR/"
           zip -r "$PACKAGE_DIR.zip" "$PACKAGE_DIR"
 
       - name: Package binary (Windows)
@@ -162,7 +162,7 @@ jobs:
           Copy-Item "target/release/${{ matrix.gui_binary }}" "$packageDir/"
           Copy-Item "target/release/${{ matrix.cli_binary }}" "$packageDir/"
           Copy-Item -Recurse crates/dzip-gui/locales "$packageDir/assets/locales"
-          Copy-Item README.md, LICENSE "$packageDir/"
+          Copy-Item README.md, LICENSE, crates/dzip-gui/Material-Symbols-LICENSE.txt "$packageDir/"
           Compress-Archive -Path $packageDir -DestinationPath "$packageDir.zip"
           $archive = [IO.Compression.ZipFile]::OpenRead("$packageDir.zip")
           try {
