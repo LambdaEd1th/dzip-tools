@@ -210,31 +210,6 @@ pub(super) fn settings(ws: Workspace, p: Palette, w: f32) -> View {
             move || has_dz.get() && advanced.get(),
             move || parameter_dialog(ws, p, advanced),
         ))
-        .child(
-            row()
-                .gap(px(10.))
-                .mt(px(16.))
-                .p(px(14.))
-                .rounded(px(18.))
-                .bg(rgb(p.mint))
-                .child(icon(I::ShieldCheck, 22., p.on_mint))
-                .child(
-                    view()
-                        .flex_1()
-                        .gap(px(3.))
-                        .child(label(t!("local-processing"), 14., 600, p.on_mint))
-                        .child(label(
-                            t!(if cfg!(target_arch = "wasm32") {
-                                "local-processing-web"
-                            } else {
-                                "local-processing-desktop"
-                            }),
-                            13.,
-                            400,
-                            p.on_mint,
-                        )),
-                ),
-        )
 }
 
 fn caption(s: String, p: Palette) -> Text {

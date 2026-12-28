@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "dzip-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "clap",
  "dzip",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "dzip-dcl"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dzip",
  "log",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "dzip-gui"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64",
  "dzip",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "dzip-gui-worker"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "console_error_panic_hook",
  "dzip-workflow",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "dzip-workflow"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "crc32fast",
  "dzip",
